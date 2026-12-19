@@ -18,14 +18,14 @@ from app.models.auth import (
 
 from sqlalchemy import event as _event  # noqa: E402
 
-from app.models import catalog, identity, merchant, money, orders, selling, stock  # noqa: E402,F401
+from app.models import b2b, catalog, delivery, identity, loyalty, merchant, money, orders, reporting, selling, settlement, stock, telegram  # noqa: E402,F401
 
 
 def _append_only(mapper, connection, target):
     raise RuntimeError(f"{type(target).__name__} rows are append-only (NFR-022)")
 
 
-for _model in (AuditLog, orders.OrderEvent, stock.Movement, stock.StockEvent, money.CashMove, merchant.MerchantDecision):
+for _model in (AuditLog, orders.OrderEvent, stock.Movement, stock.StockEvent, money.CashMove, merchant.MerchantDecision, settlement.JournalLine, loyalty.PointEvent):
     _event.listen(_model, "before_update", _append_only)
     _event.listen(_model, "before_delete", _append_only)
 

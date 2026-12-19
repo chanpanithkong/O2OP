@@ -8,9 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import (
-    auth, buyer_auth, catalog, dashboard, inventory, merchants, notifications, orders, payments, pos, settings as settings_router, storefront, users,
+    auth, b2b, buyer_auth, catalog, dashboard, delivery, inventory, loyalty, merchants, notifications, orders, payments, pos, public_storefront, reports, settings as settings_router, settlements, storefront, telegram, users,
 )
-# __MODULE_ROUTER_IMPORTS__  (add: from app.api.v1 import customers, invoices, ...)
 from app.core.config import get_settings
 from app.core.database import AsyncSessionLocal, Base, engine
 from app.core.deps import get_client_ip
@@ -171,7 +170,13 @@ api_routers = [
     payments.router,
     pos.router,
     inventory.router,
-    # __MODULE_ROUTERS__
+    delivery.router,
+    b2b.router,
+    settlements.router,
+    loyalty.router,
+    telegram.router,
+    reports.router,
+    public_storefront.router,
 ]
 for r in api_routers:
     app.include_router(r, prefix=settings.API_V1_PREFIX)

@@ -10,11 +10,15 @@ from app.core.config import get_settings
 from app.core.rbac import DEFAULT_RBAC_MATRIX, MODULES, ROLE_DEFINITIONS, parse_flags
 from app.core.security import hash_password
 from app.models.auth import Role, RolePermission, SystemSetting, TaxCode, User
+from app.models.b2b import BusinessAccount, CompanyMember, ContractPrice
 from app.models.catalog import Component, Modifier, Price, Product, Sku
+from app.models.delivery import DeliveryZone
 from app.models.identity import Grant
+from app.models.loyalty import Voucher
 from app.models.merchant import DiningTable, Merchant, MerchantDecision, Outlet, QrLink, ReceiverProfile, Shop
 from app.models.money import Terminal
 from app.models.orders import Station
+from app.models.settlement import JournalLine
 from app.services import clock, stock, vault
 
 log = logging.getLogger("app.seed")
@@ -108,7 +112,7 @@ async def seed_demo_shop(db: AsyncSession, users: dict[str, User]) -> None:
         ("SR01", "Old Market, Siem Reap", "ផ្សារចាស់ សៀមរាប", "Siem Reap", "Siem Reap", "Svay Dangkum"),
     ):
         o = Outlet(id=uuid.uuid4(), shop_id=shop.id, code=code, name_en=en, name_km=km, province=province, khan=khan, sangkat=sangkat, address=f"{sangkat}, {khan}", phone="023 000 000",
-                   hours=ALL_DAY, cutoff_minutes=0, modes=["TABLE", "PICKUP"], currency="KHR", counter_tender=True, version=1)
+                   hours=ALL_DAY, cutoff_minutes=0, modes=["TABLE", "PICKUP", "DELIVERY"], currency="KHR", counter_tender=True, version=1)
         db.add(o)
         await db.flush()
         outlets[code] = o
@@ -188,4 +192,54 @@ async def seed_demo_shop(db: AsyncSession, users: dict[str, User]) -> None:
         {"code": "TS-BLK-L", "barcode": "8841000000048", "attributes": {"colour": "Black", "size": "L"}, "stock": "6", "low": "2"},
         {"code": "TS-WHT-M", "barcode": "8841000000055", "attributes": {"colour": "White", "size": "M"}, "stock": "4", "low": "2"},
     ], "35000", "shirt\nclothes\nអាវ", ("Heavy cotton", "កប្បាសក្រាស់"), tax="VAT10IN")
+
+    # Phase 2 demo seed: M06 delivery zones (Z1 = KHR 3,000, Z2 = KHR 5,000), M08 B2B account, M16 voucher, M18 journal
+    db.add_all([
+        DeliveryZone(
+            outlet_id=pp.id, code="Z1", name_en="Central Daun Penh (Z1)", name_km="ដូនពេញកណ្តាល (Z1)",
+            khan="Daun Penh", sangkat="Phsar Kandal",
+            polygon=[[11.555, 104.915], [11.555, 104.938], [11.578, 104.938], [11.578, 104.915]],
+            priority=1, strategy="ZONE_FLAT", fee=Decimal("3000"), currency="KHR", revision=1, active=True,
+        ),
+        DeliveryZone(
+            outlet_id=pp.id, code="Z2", name_en="Chamkar Mon & Toul Kork (Z2)", name_km="ចំការមន និងទួលគោក (Z2)",
+            khan="Chamkar Mon", sangkat="Boeung Keng Kang",
+            polygon=[[11.530, 104.890], [11.530, 104.950], [11.595, 104.950], [11.595, 104.890]],
+            priority=2, strategy="ZONE_FLAT", fee=Decimal("5000"), currency="KHR", revision=1, active=True,
+        ),
+        DeliveryZone(
+            outlet_id=sr.id, code="SR-Z1", name_en="Siem Reap Old Market (Z1)", name_km="ផ្សារចាស់ សៀមរាប (Z1)",
+            khan="Siem Reap", sangkat="Svay Dangkum",
+            polygon=[[13.345, 103.840], [13.345, 103.870], [13.375, 103.870], [13.375, 103.840]],
+            priority=1, strategy="ZONE_FLAT", fee=Decimal("3000"), currency="KHR", revision=1, active=True,
+        ),
+    ])
+
+    b2b_acc = BusinessAccount(
+        id=uuid.uuid4(), shop_id=shop.id, company_name="Mekong Tech Co., Ltd.", registration_no="B2B-KH-2026-001",
+        tier="WHOLESALE", credit_limit=Decimal("200"), credit_used=Decimal("0"), currency="USD", terms_days=30,
+        state="ACTIVE", reviewed_by=owner.id, reviewed_at=now,
+    )
+    db.add(b2b_acc)
+    await db.flush()
+    db.add_all([
+        CompanyMember(account_id=b2b_acc.id, identity_ref=f"user:{owner.id}", full_name="Chan Dara", duty="APPROVER", spend_limit=Decimal("500")),
+        ContractPrice(account_id=b2b_acc.id, sku_id=c1.id, min_cases=1, units_per_case=6, unit_price=Decimal("1.50"), currency="USD", effective_from=since),
+        Voucher(
+            shop_id=shop.id, code="WELCOME2000", title_en="KHR 2,000 Off Merchandise", title_km="បញ្ចុះតម្លៃ ២,០០០ រៀល",
+            discount_type="FIXED", discount_value=Decimal("2000"), currency="KHR", min_order_amount=Decimal("10000"),
+            max_uses=200, exclude_delivery=True, exclusive=True,
+            starts_at=since, ends_at=now + timedelta(days=180), active=True,
+        ),
+        JournalLine(
+            shop_id=shop.id, outlet_id=pp.id, entry_no="JE-2026-0001", entry_date=now,
+            account_code="1010", account_name="Cash & KHQR Clearing", debit=Decimal("120000"), credit=Decimal("0"),
+            currency="KHR", source_type="OPENING", source_ref="seed:opening", description="Opening float & clearing balance",
+        ),
+        JournalLine(
+            shop_id=shop.id, outlet_id=pp.id, entry_no="JE-2026-0001", entry_date=now,
+            account_code="4000", account_name="Food & Beverage Sales", debit=Decimal("0"), credit=Decimal("120000"),
+            currency="KHR", source_type="OPENING", source_ref="seed:opening", description="Opening revenue seed",
+        ),
+    ])
     await db.flush()

@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     # Protected partner settings. Empty values keep the feature off.
     DATA_KEY: str = ""  # encrypts phones and QR tokens at rest; falls back to JWT_SECRET_KEY in development
     TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_WEBHOOK_SECRET: str = "kampushop-telegram-webhook-dev-secret"
+    REDIS_URL: str = ""
+    BACKUP_DIR: str = "/backups"
     PAYMENT_PROVIDER: str = "sandbox"  # only "sandbox" exists until a partner contract supplies a real profile
     PAYMENT_CALLBACK_KEY: str = "sandbox-callback-key-development-only"
     SMS_PROVIDER: str = ""  # no SMS vendor configured: codes are shown on screen in development only

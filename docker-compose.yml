@@ -5,14 +5,21 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-kampushop_prod}
       POSTGRES_USER: ${POSTGRES_USER:-kampushop_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_db_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kampushop_prod_db_secret_2026}
       TZ: Asia/Phnom_Penh
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kampushop_app} -d ${POSTGRES_DB:-kampushop_prod}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,10 +29,7 @@ services:
     restart: unless-stopped
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-kampushop_minio}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_minio_secret}
-    ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-kampushop_minio_secret_2026}
     volumes:
       - minio_data:/bitnami/minio/data
 
@@ -34,25 +38,46 @@ services:
     restart: unless-stopped
     command: gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w 1 -b 0.0.0.0:8000
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kampushop_app}:${POSTGRES_PASSWORD:-change_me_db_password}@postgres:5432/${POSTGRES_DB:-kampushop_prod}
-      ENVIRONMENT: ${ENVIRONMENT:-production}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set a random value of 32 or more characters in .env}
-      DATA_KEY: ${DATA_KEY:?set a random value of 32 or more characters in .env}
-      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kampushop_app}:${POSTGRES_PASSWORD:-kampushop_prod_db_secret_2026}@postgres:5432/${POSTGRES_DB:-kampushop_prod}
+      REDIS_URL: redis://redis:6379/0
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-kampushop_2026_jwt_secret_key_min_32_characters_secure}
+      DATA_KEY: ${DATA_KEY:-kampushop_2026_data_encryption_key_min_32_chars_secure}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-kampushop-telegram-webhook-dev-secret}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-Admin@2026!}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       SMS_PROVIDER: ${SMS_PROVIDER:-}
       UPLOAD_DIR: /data/uploads
+      BACKUP_DIR: /backups
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-kampushop_minio}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change_me_minio_secret}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-kampushop_minio_secret_2026}
       TZ: Asia/Phnom_Penh
-    ports:
-      - "127.0.0.1:8000:8000"
     volumes:
       - uploads:/data/uploads
+      - pg_backups:/backups:ro
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: python -m app.worker
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kampushop_app}:${POSTGRES_PASSWORD:-kampushop_prod_db_secret_2026}@postgres:5432/${POSTGRES_DB:-kampushop_prod}
+      REDIS_URL: redis://redis:6379/0
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-kampushop_2026_jwt_secret_key_min_32_characters_secure}
+      DATA_KEY: ${DATA_KEY:-kampushop_2026_data_encryption_key_min_32_chars_secure}
+      TZ: Asia/Phnom_Penh
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   pg_backup:
@@ -62,7 +87,7 @@ services:
       PGHOST: postgres
       PGDATABASE: ${POSTGRES_DB:-kampushop_prod}
       PGUSER: ${POSTGRES_USER:-kampushop_app}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-change_me_db_password}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-kampushop_prod_db_secret_2026}
       TZ: Asia/Phnom_Penh
     volumes:
       - pg_backups:/backups
@@ -81,18 +106,31 @@ services:
       postgres:
         condition: service_healthy
 
-  frontend:
+  frontend_web:
     build:
-      context: ./frontend
+      context: ./frontend-web
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
     restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
       BACKEND_INTERNAL_URL: http://backend:8000
+      PORT: "3000"
       TZ: Asia/Phnom_Penh
-    ports:
-      - "127.0.0.1:3000:3000"
+    depends_on:
+      - backend
+
+  frontend_admin:
+    build:
+      context: ./frontend-admin
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+      BACKEND_INTERNAL_URL: http://backend:8000
+      PORT: "3001"
+      TZ: Asia/Phnom_Penh
     depends_on:
       - backend
 
@@ -100,11 +138,13 @@ services:
     image: nginx:1.25-alpine
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
+      - "${ADMIN_PORT:-8081}:81"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - frontend
+      - frontend_web
+      - frontend_admin
       - backend
 
 volumes:

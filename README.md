@@ -1,39 +1,39 @@
 # KampuShop O2O (KSO)
 
-Implementation of **ICTBMC-KSO-SRS-2026-001**. Built from the SRS with the `srs-app-builder` skill; see
-`docs/TRACEABILITY.md` for the requirement → code → test map and `docs/BUILD_PLAN.md` for delivery phases.
+Enterprise full-stack implementation of **ICTBMC-KSO-SRS-2026-001** (all 18 modules, Phase 1 + Phase 2, 136 functional requirements). See [docs/TRACEABILITY.md](docs/TRACEABILITY.md) and [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 ## Architecture
-- **Frontend (`frontend/`)**: Next.js App Router, TypeScript, Tailwind CSS, Lucide icons, Recharts, EN/KM bilingual dictionary.
-- **Backend (`backend/`)**: FastAPI, async SQLAlchemy 2.0, Pydantic v2, Alembic, Argon2id, JWT access + refresh tokens, role × module RBAC, PDF (fpdf2) & Excel (openpyxl) exports.
-- **Database**: PostgreSQL 16 in Docker/production; SQLite for zero-config local development and tests.
-- **Storage & edge**: MinIO (S3-compatible) object storage with local-disk fallback, Nginx reverse proxy with rate limits.
+- **Public Storefront (`frontend-web/`, `:3000` / Nginx `:8080`)**: Separated Next.js App Router customer app powered live by `GET /api/v1/public/storefront` (published shops, trending items, active vouchers, delivery zone fees, table QR `/q/[token]`, shop menu `/s/[slug]`) with trilingual `EN / KM / ZH` SVG flag switcher and zero staff bundles.
+- **Admin & Operator Console (`frontend-admin/`, `:3001` / Nginx `:8081`)**: Separated Next.js App Router back-office app with period-filtered Recharts Executive Dashboard (`TODAY | 7D | MTD | YTD`), Orders, Kitchen/Packing, Delivery Zones & Dispatches, POS & Shifts, Catalog & Imports, Shared Inventory, Loyalty & Vouchers, Payments & Refunds, COD & Settlements, B2B Company Purchasing, Telegram Ops, 2-mode Reports & Double-Entry Journal, and 3-view RBAC Matrix + System Health in Settings.
+- **Backend (`backend/`, `:8000`)**: FastAPI, async SQLAlchemy 2.0, PostgreSQL 16 (with Row-Level Security policies in Alembic `0002_phase2_modules`), Redis 7 coordinated sweep worker (`app.worker`), MinIO object storage, Argon2id + JWT refresh rotation, CSV/Excel/A4 PDF exports.
+- **Automated Backups (`pg_backup`)**: Daily compressed `pg_dump` archives with 14-day retention mounted into `backend` for `/api/v1/system/health` and `/api/v1/system/backup/export`.
 
-## Quick start (Docker Compose)
+## Quick Start (Docker Compose)
 ```bash
-cp .env.example .env
-docker compose up --build
-# open http://localhost:8080
+docker compose up -d --build
 ```
+- **Public Storefront**: http://localhost:8080
+- **Admin Console**: http://localhost:8081/login
+- **API Docs**: http://localhost:8081/docs
+- **Health Check**: http://localhost:8080/health/ready
 
-## Local development
-### Backend
+## Seeded Demo Accounts (Development)
+| Role | Username | Password |
+|---|---|---|
+| Super Admin | `admin` | `Admin@2026!` |
+| Merchant Owner | `owner` | `Owner@2026!` |
+| Cashier | `cashier` | `Cashier@2026!` |
+| Kitchen / Packing | `kitchen` | `Kitchen@2026!` |
+| Finance Officer | `finance` | `Finance@2026!` |
+
+## Verification Commands
 ```bash
+# Backend migrations & full acceptance suite (128 tests)
 cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-pytest            # foundation + SRS acceptance tests
-```
+.venv/Scripts/python -m alembic history
+.venv/Scripts/python -m pytest -v
 
-### Frontend
-```bash
-cd frontend
-pnpm install      # or: npm install
-pnpm dev          # http://localhost:3000 (proxies /api/v1 to the backend on :8000)
+# Frontend TypeScript checks
+pnpm --dir frontend-web exec tsc --noEmit
+pnpm --dir frontend-admin exec tsc --noEmit
 ```
-
-## Default seed accounts
-- Super Admin: `admin` / `Admin@2026!`
-<!-- __SEED_ACCOUNTS__ -->

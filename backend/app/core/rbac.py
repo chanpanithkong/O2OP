@@ -25,7 +25,11 @@ BUSINESS_MODULES: List[str] = [
     "shifts",
     "inventory",
     "payments",
-    # __BUSINESS_MODULES__
+    "delivery",
+    "b2b",
+    "settlements",
+    "loyalty",
+    "telegram",
 ]
 
 MODULES: List[str] = GLOBAL_MODULES + BUSINESS_MODULES
@@ -47,6 +51,7 @@ DEFAULT_RBAC_MATRIX: Dict[str, Dict[str, str]] = {
     "MERCHANT_OWNER": {
         "dashboard": "V",
         "notifications": "V,U",
+        "reports": "V,C,E",
         "merchants": "V,C,U",
         "shops": "V,C,U,D,M",
         "receivers": "V,C,A,J",
@@ -58,6 +63,11 @@ DEFAULT_RBAC_MATRIX: Dict[str, Dict[str, str]] = {
         "shifts": "V,C,P,A",
         "inventory": "V,C,U,A",
         "payments": "V,C,A,J,P",
+        "delivery": "V,C,U,P,M",
+        "b2b": "V,C,U,A,E,M",
+        "settlements": "V,C,A,E",
+        "loyalty": "V,C,U,D,M",
+        "telegram": "V,C,U,M",
     },
     "CASHIER": {
         "dashboard": "V",
@@ -69,6 +79,9 @@ DEFAULT_RBAC_MATRIX: Dict[str, Dict[str, str]] = {
         "shifts": "V,C,P",
         "inventory": "V,C",
         "payments": "V,C",
+        "delivery": "V,P",
+        "settlements": "V,C",
+        "loyalty": "V",
     },
     "KITCHEN": {
         "dashboard": "V",
@@ -79,11 +92,15 @@ DEFAULT_RBAC_MATRIX: Dict[str, Dict[str, str]] = {
     "FINANCE": {
         "dashboard": "V",
         "notifications": "V,U",
+        "reports": "V,C,E",
         "receivers": "V,A,J",
         "orders": "V",
         "shifts": "V,A",
         "inventory": "V,A",
         "payments": "V,C,A,J,P,E",
+        "b2b": "V,C,U,A,E",
+        "settlements": "V,C,A,E,M",
+        "loyalty": "V",
     },
 }
 
