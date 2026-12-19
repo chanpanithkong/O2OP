@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { KeyRound, Plus, Send } from "lucide-react";
+import { Bot, ExternalLink, KeyRound, Plus, Send, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { Empty, ErrorNote, useData } from "@/components/kso";
 import { Badge, Button, Card, Input, Modal, PageHeader, Section, Select } from "@/components/ui";
@@ -17,18 +17,61 @@ interface BindingRow {
   verified_at: string | null;
 }
 
+interface BotStatus {
+  bot_token_configured: boolean;
+  webhook_secret_configured: boolean;
+  public_web_url: string;
+  https_ready: boolean;
+  webhook_path: string;
+  webhook_url: string;
+  miniapp_deep_link_example: string;
+}
+
 export default function TelegramPage() {
   const { tr, can, branches, activeBranchId } = useAuth();
   const bindings = useData<BindingRow[]>("/telegram/bindings", 20000);
+  const botStatus = useData<BotStatus>("/telegram/bot/status", 60000);
 
   const [msg, setMsg] = useState("");
   const [open, setOpen] = useState(false);
   const [purpose, setPurpose] = useState("STAFF_GROUP");
   const [challengeToken, setChallengeToken] = useState("");
   const [chatId, setChatId] = useState("-100123456789");
+  const [publicHttpsUrl, setPublicHttpsUrl] = useState("https://shop.kampushop.kh");
+  const [menuBtnText, setMenuBtnText] = useState("Open KampuShop");
+  const [webhookBusy, setWebhookBusy] = useState(false);
+  const [webhookResult, setWebhookResult] = useState<string>("");
 
   const shopId = branches[0]?.shop_id || "";
   const outletId = activeBranchId || branches[0]?.id || undefined;
+
+  const configureWebhook = async (dryRun: boolean) => {
+    setWebhookBusy(true);
+    setMsg("");
+    setWebhookResult("");
+    try {
+      const res = await apiFetch<{ mode: string; webhook_url: string; miniapp_url: string }>("/telegram/bot/set-webhook", {
+        method: "POST",
+        body: JSON.stringify({
+          public_https_url: publicHttpsUrl,
+          set_menu_button: true,
+          menu_button_text: menuBtnText,
+          dry_run: dryRun,
+        }),
+      });
+      setWebhookResult(`${res.mode}: ${res.webhook_url}`);
+      setMsg(
+        res.mode === "LIVE"
+          ? tr("Telegram webhook and Mini App button registered")
+          : tr("Dry-run validated. Set TELEGRAM_BOT_TOKEN in .env to register live")
+      );
+      await botStatus.reload();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : tr("Failed to configure webhook"));
+    } finally {
+      setWebhookBusy(false);
+    }
+  };
 
   const generateChallenge = async () => {
     if (!shopId) return;
@@ -74,8 +117,61 @@ export default function TelegramPage() {
           )
         }
       />
-      <ErrorNote>{bindings.error}</ErrorNote>
+      <ErrorNote>{bindings.error || botStatus.error}</ErrorNote>
       {msg && <Card className="p-3 text-sm">{msg}</Card>}
+
+      <Section title={tr("Telegram Mini App & Live Bot Setup")}>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge tone={botStatus.data?.bot_token_configured ? "success" : "warning"}>
+              <Bot className="mr-1 inline size-3" />
+              {tr("Bot Token")}: {botStatus.data?.bot_token_configured ? tr("Configured") : tr("Not Set")}
+            </Badge>
+            <Badge tone={botStatus.data?.webhook_secret_configured ? "success" : "warning"}>
+              <ShieldCheck className="mr-1 inline size-3" />
+              {tr("Webhook Secret")}: {botStatus.data?.webhook_secret_configured ? tr("Configured") : tr("Not Set")}
+            </Badge>
+            <span className="font-mono text-muted-foreground">
+              {tr("Deep Link")}: {botStatus.data?.miniapp_deep_link_example || "https://t.me/YourKampuShopBot?startapp=s_chan-cafe"}
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <label className="text-xs font-medium text-muted-foreground md:col-span-2">
+              {tr("Public HTTPS Storefront URL")}
+              <Input
+                value={publicHttpsUrl}
+                onChange={(e) => setPublicHttpsUrl(e.target.value)}
+                placeholder="https://shop.yourdomain.com"
+              />
+            </label>
+            <label className="text-xs font-medium text-muted-foreground">
+              {tr("Mini App Menu Button")}
+              <Input value={menuBtnText} onChange={(e) => setMenuBtnText(e.target.value)} />
+            </label>
+          </div>
+
+          {can("telegram", "create") && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="secondary" disabled={webhookBusy} onClick={() => configureWebhook(true)}>
+                {tr("Validate Dry-Run")}
+              </Button>
+              <Button type="button" disabled={webhookBusy} onClick={() => configureWebhook(false)}>
+                <ExternalLink className="size-4" /> {tr("Register Live Webhook & Mini App")}
+              </Button>
+              {webhookResult && <code className="rounded bg-muted px-2 py-1 text-xs">{webhookResult}</code>}
+            </div>
+          )}
+
+          <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
+            <p className="font-medium text-foreground">{tr("BotFather Quick Checklist")}</p>
+            <p>1. {tr("Create bot in @BotFather (/newbot) and set TELEGRAM_BOT_TOKEN in .env")}</p>
+            <p>2. {tr("Run /newapp in @BotFather pointing to your HTTPS storefront URL")}</p>
+            <p>3. {tr("Click Register Live Webhook & Mini App above to bind /api/v1/webhooks/telegram")}</p>
+            <p>4. {tr("Send /start TG-<token> in any staff group to auto-verify group alerts")}</p>
+          </div>
+        </div>
+      </Section>
 
       <Section title={tr("Verified Telegram Bindings")} flush>
         <div className="overflow-x-auto">

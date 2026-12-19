@@ -948,5 +948,21 @@
   "Savings": "សន្សំបាន",
   "Included Items": "មុខទំនិញរួមបញ្ចូល",
   "Start Hour (0-23)": "ម៉ោងចាប់ផ្តើម (0-23)",
-  "End Hour (1-24)": "ម៉ោងបញ្ចប់ (1-24)"
+  "End Hour (1-24)": "ម៉ោងបញ្ចប់ (1-24)",
+  "Telegram Mini App & Live Bot Setup": "ការដំឡើង Telegram Mini App និង Bot ផ្ទាល់",
+  "Configured": "បានកំណត់",
+  "Not Set": "មិនទាន់កំណត់",
+  "Deep Link": "តំណភ្ជាប់ផ្ទាល់",
+  "Public HTTPS Storefront URL": "អាសយដ្ឋាន HTTPS ហាងសាធារណៈ",
+  "Mini App Menu Button": "ប៊ូតុងម៉ឺនុយ Mini App",
+  "Validate Dry-Run": "សាកល្បងផ្ទៀងផ្ទាត់",
+  "Register Live Webhook & Mini App": "ចុះឈ្មោះ Webhook និង Mini App ផ្ទាល់",
+  "Telegram webhook and Mini App button registered": "បានចុះឈ្មោះ Webhook និងប៊ូតុង Mini App",
+  "Dry-run validated. Set TELEGRAM_BOT_TOKEN in .env to register live": "ការសាកល្បងជោគជ័យ។ សូមកំណត់ TELEGRAM_BOT_TOKEN ក្នុង .env ដើម្បីចុះឈ្មោះផ្ទាល់",
+  "Failed to configure webhook": "មិនអាចកំណត់ Webhook បានទេ",
+  "BotFather Quick Checklist": "បញ្ជីត្រួតពិនិត្យរហ័ស @BotFather",
+  "Create bot in @BotFather (/newbot) and set TELEGRAM_BOT_TOKEN in .env": "បង្កើត Bot ក្នុង @BotFather (/newbot) រួចកំណត់ TELEGRAM_BOT_TOKEN ក្នុង .env",
+  "Run /newapp in @BotFather pointing to your HTTPS storefront URL": "ដំណើរការ /newapp ក្នុង @BotFather ដោយភ្ជាប់ទៅកាន់អាសយដ្ឋាន HTTPS ហាងរបស់អ្នក",
+  "Click Register Live Webhook & Mini App above to bind /api/v1/webhooks/telegram": "ចុច ចុះឈ្មោះ Webhook និង Mini App ផ្ទាល់ ខាងលើដើម្បីភ្ជាប់ /api/v1/webhooks/telegram",
+  "Send /start TG-<token> in any staff group to auto-verify group alerts": "ផ្ញើ /start TG-<token> ក្នុងក្រុមបុគ្គលិកដើម្បីផ្ទៀងផ្ទាត់ការជូនដំណឹងដោយស្វ័យប្រវត្តិ"
 }

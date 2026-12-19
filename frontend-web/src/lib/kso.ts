@@ -105,9 +105,10 @@ export async function buyerFetch<T>(path: string, options: RequestInit = {}, ret
   return body.data as T;
 }
 
-/** Inside Telegram the signed launch data comes in the address; the server checks the signature. */
+/** Inside Telegram the signed launch data comes from Telegram.WebApp.initData or the URL hash; the server checks the signature. */
 export async function telegramSignIn(): Promise<void> {
-  const data = new URLSearchParams(window.location.hash.slice(1)).get("tgWebAppData");
+  const tgInit = (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData;
+  const data = tgInit || new URLSearchParams(window.location.hash.slice(1)).get("tgWebAppData");
   if (!data || read("kso.buyer")) return;
   const d = await buyerFetch<{ access_token: string; refresh_token: string }>("/auth/telegram", json("POST", { init_data: data }));
   setBuyer(d.access_token, d.refresh_token);

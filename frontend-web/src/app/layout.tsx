@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import Script from "next/script";
 import "./globals.css";
 import { AuthProvider } from "@/components/auth-provider";
+import { TelegramMiniAppProvider } from "@/components/telegram-miniapp-provider";
 
 const geistSans = localFont({
   src: [{ path: "./fonts/geist-latin.woff2", weight: "100 900" }, { path: "./fonts/geist-latin-ext.woff2", weight: "100 900" }],
@@ -39,7 +41,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-screen bg-background text-foreground font-sans">
-        <AuthProvider>{children}</AuthProvider>
+        <Script src="https://telegram.org/js/telegram-web-app.js" strategy="beforeInteractive" />
+        <AuthProvider>
+          <TelegramMiniAppProvider>{children}</TelegramMiniAppProvider>
+        </AuthProvider>
       </body>
     </html>
   );

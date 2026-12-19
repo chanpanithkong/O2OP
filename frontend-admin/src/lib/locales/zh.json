@@ -580,5 +580,21 @@
   "Pause": "暂停",
   "Included Items": "包含商品",
   "Start Hour (0-23)": "开始小时 (0-23)",
-  "End Hour (1-24)": "结束小时 (1-24)"
+  "End Hour (1-24)": "结束小时 (1-24)",
+  "Telegram Mini App & Live Bot Setup": "Telegram 小程序与在线机器人配置",
+  "Configured": "已配置",
+  "Not Set": "未设置",
+  "Deep Link": "直达链接",
+  "Public HTTPS Storefront URL": "公开商城 HTTPS 地址",
+  "Mini App Menu Button": "小程序菜单按钮",
+  "Validate Dry-Run": "预检试运行",
+  "Register Live Webhook & Mini App": "注册在线 Webhook 与小程序",
+  "Telegram webhook and Mini App button registered": "Telegram Webhook 与小程序菜单按钮已注册",
+  "Dry-run validated. Set TELEGRAM_BOT_TOKEN in .env to register live": "试运行校验通过。请在 .env 中配置 TELEGRAM_BOT_TOKEN 以启用在线注册",
+  "Failed to configure webhook": "Webhook 配置失败",
+  "BotFather Quick Checklist": "@BotFather 快速配置清单",
+  "Create bot in @BotFather (/newbot) and set TELEGRAM_BOT_TOKEN in .env": "在 @BotFather 中执行 /newbot 创建机器人，并在 .env 中配置 TELEGRAM_BOT_TOKEN",
+  "Run /newapp in @BotFather pointing to your HTTPS storefront URL": "在 @BotFather 中执行 /newapp 并指向您的公开商城 HTTPS 地址",
+  "Click Register Live Webhook & Mini App above to bind /api/v1/webhooks/telegram": "点击上方“注册在线 Webhook 与小程序”以绑定 /api/v1/webhooks/telegram",
+  "Send /start TG-<token> in any staff group to auto-verify group alerts": "在门店员工群发送 /start TG-<token> 即可自动验证并绑定群通知"
 }
