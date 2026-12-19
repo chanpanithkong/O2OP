@@ -378,3 +378,37 @@ async def test_m11_exact_srs_delivery_and_courier_webhook(client: AsyncClient):
     })
     assert r.status_code == 200, r.text
     assert r.json()["data"]["state"] == "DELIVERED"
+
+
+@pytest.mark.asyncio
+async def test_partner_integrations_config_and_health(client: AsyncClient):
+    """Verify encrypted Partner Integrations GET/PATCH/TEST endpoints never leak plaintext secrets."""
+    admin_h = await _login(client, "admin", "Admin@2026!")
+
+    r = await client.get("/api/v1/settings/integrations", headers=admin_h)
+    assert r.status_code == 200, r.text
+    assert "khqr" in r.json()["data"] and "telegram" in r.json()["data"]
+
+    r = await client.patch("/api/v1/settings/integrations", headers=admin_h, json={
+        "khqr_provider": "aba_payway",
+        "khqr_merchant_id": "MERCH-KH-01",
+        "khqr_callback_key": "super_secret_payway_key_999",
+        "sms_provider": "plasgate",
+        "sms_api_key": "plasgate_api_secret_888",
+        "telegram_bot_username": "@kampushop_prod_bot",
+        "telegram_bot_token": "123456:ABC-DEF-BOT-TOKEN",
+    })
+    assert r.status_code == 200, r.text
+    d = r.json()["data"]
+    assert d["khqr"]["status"] == "CONFIGURED"
+    assert "super_secret_payway_key_999" not in str(d)
+    assert d["sms"]["status"] == "CONFIGURED"
+    assert "plasgate_api_secret_888" not in str(d)
+    assert d["telegram"]["status"] == "CONFIGURED"
+    assert d["telegram"]["bot_username"] == "kampushop_prod_bot"
+    assert "123456:ABC-DEF-BOT-TOKEN" not in str(d)
+
+    for partner in ("khqr", "sms", "telegram", "courier"):
+        t = await client.post("/api/v1/settings/integrations/test", headers=admin_h, json={"partner": partner})
+        assert t.status_code == 200, t.text
+        assert t.json()["data"]["ok"] is True

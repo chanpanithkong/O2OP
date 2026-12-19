@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Database, Download, Save, Shield, Sliders } from "lucide-react";
+import { Database, Download, Plug, Save, Shield, Sliders } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
+import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 import { RbacMatrixPanel } from "@/components/settings/rbac-matrix-panel";
 import { Badge, Button, Card, Input, PageHeader, Select, StatCard } from "@/components/ui";
 import { apiFetch, downloadFile } from "@/lib/api";
@@ -31,7 +32,7 @@ interface SystemHealth {
 
 export default function SettingsPage() {
   const { tr, can, setExchangeRate } = useAuth();
-  const [tab, setTab] = useState<"profile" | "rbac" | "system">("profile");
+  const [tab, setTab] = useState<"profile" | "rbac" | "integrations" | "system">("profile");
   const [s, setS] = useState<Settings | null>(null);
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [msg, setMsg] = useState("");
@@ -107,12 +108,13 @@ export default function SettingsPage() {
         {[
           { id: "profile", label: tr("Organisation Profile"), icon: Sliders },
           { id: "rbac", label: tr("RBAC Matrix"), icon: Shield },
+          { id: "integrations", label: tr("Partner Integrations"), icon: Plug },
           { id: "system", label: tr("System & Backup"), icon: Database },
         ].map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
-            onClick={() => setTab(id as "profile" | "rbac" | "system")}
+            onClick={() => setTab(id as "profile" | "rbac" | "integrations" | "system")}
             className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
               tab === id ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground border border-border hover:text-foreground"
             }`}
@@ -157,6 +159,8 @@ export default function SettingsPage() {
       )}
 
       {tab === "rbac" && <RbacMatrixPanel />}
+
+      {tab === "integrations" && <IntegrationsPanel />}
 
       {tab === "system" && (
         <Card className="p-5 space-y-4">
