@@ -32,19 +32,19 @@ function OptionsEditor({ p, currency, onSaved, onClose }: { p: Product; currency
         {groups.map((g, i) => (
           <Card key={i} className="space-y-3 p-4">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1fr_80px_80px_40px]">
-              <Input placeholder="Code" value={g.group_code} onChange={(e) => edit((v) => { v[i].group_code = e.target.value; })} />
-              <Input placeholder="Name (Khmer)" value={g.name_km} onChange={(e) => edit((v) => { v[i].name_km = e.target.value; })} />
-              <Input placeholder="Name (English)" value={g.name_en} onChange={(e) => edit((v) => { v[i].name_en = e.target.value; })} />
+              <Input placeholder={tr("Code")} value={g.group_code} onChange={(e) => edit((v) => { v[i].group_code = e.target.value; })} />
+              <Input placeholder={tr("Name (Khmer)")} value={g.name_km} onChange={(e) => edit((v) => { v[i].name_km = e.target.value; })} />
+              <Input placeholder={tr("Name (English)")} value={g.name_en} onChange={(e) => edit((v) => { v[i].name_en = e.target.value; })} />
               <Input type="number" min={0} aria-label={tr("At least")} title={tr("At least")} value={g.min_count} onChange={(e) => edit((v) => { v[i].min_count = Number(e.target.value); })} />
               <Input type="number" min={1} aria-label={tr("At most")} title={tr("At most")} value={g.max_count} onChange={(e) => edit((v) => { v[i].max_count = Number(e.target.value); })} />
               <Button variant="ghost" aria-label={tr("Remove")} onClick={() => edit((v) => { v.splice(i, 1); })}><Trash2 className="size-4" /></Button>
             </div>
             {g.choices.map((c, j) => (
               <div key={j} className="grid grid-cols-2 gap-2 pl-4 sm:grid-cols-[1fr_1fr_1fr_110px_40px]">
-                <Input placeholder="Code" value={c.code} onChange={(e) => edit((v) => { v[i].choices[j].code = e.target.value; })} />
-                <Input placeholder="Name (Khmer)" value={c.name_km} onChange={(e) => edit((v) => { v[i].choices[j].name_km = e.target.value; })} />
-                <Input placeholder="Name (English)" value={c.name_en} onChange={(e) => edit((v) => { v[i].choices[j].name_en = e.target.value; })} />
-                <Input inputMode="decimal" placeholder="Extra price" value={priceOf(c)} onChange={(e) => edit((v) => { const x = v[i].choices[j]; x.price = { ...(typeof x.price === "object" ? x.price : {}), [currency]: e.target.value }; })} />
+                <Input placeholder={tr("Code")} value={c.code} onChange={(e) => edit((v) => { v[i].choices[j].code = e.target.value; })} />
+                <Input placeholder={tr("Name (Khmer)")} value={c.name_km} onChange={(e) => edit((v) => { v[i].choices[j].name_km = e.target.value; })} />
+                <Input placeholder={tr("Name (English)")} value={c.name_en} onChange={(e) => edit((v) => { v[i].choices[j].name_en = e.target.value; })} />
+                <Input inputMode="decimal" placeholder={tr("Extra price")} value={priceOf(c)} onChange={(e) => edit((v) => { const x = v[i].choices[j]; x.price = { ...(typeof x.price === "object" ? x.price : {}), [currency]: e.target.value }; })} />
                 <Button variant="ghost" aria-label={tr("Remove")} onClick={() => edit((v) => { v[i].choices.splice(j, 1); })}><Trash2 className="size-4" /></Button>
               </div>
             ))}
@@ -79,8 +79,8 @@ function RecipeEditor({ sku, branchId, onClose }: { sku: Sku; branchId: string; 
         {rows.map((r, i) => (
           <div key={i} className="grid grid-cols-[1fr_100px_140px_40px] gap-2">
             <Select searchable aria-label={tr("Component")} value={r.component_sku_id} onChange={(e) => set(i, { component_sku_id: e.target.value })}><option value="">—</option>{skus.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</Select>
-            <Input inputMode="decimal" placeholder="Quantity" value={r.factor} onChange={(e) => set(i, { factor: e.target.value })} />
-            <Input placeholder="Only for option" title="size:L" value={r.option_ref} onChange={(e) => set(i, { option_ref: e.target.value })} />
+            <Input inputMode="decimal" placeholder={tr("Quantity")} value={r.factor} onChange={(e) => set(i, { factor: e.target.value })} />
+            <Input placeholder={tr("Only for option")} title="size:L" value={r.option_ref} onChange={(e) => set(i, { option_ref: e.target.value })} />
             <Button variant="ghost" aria-label={tr("Remove")} onClick={() => setRows((v) => v.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
           </div>
         ))}
@@ -165,7 +165,7 @@ function Catalog() {
   return (
     <div className="space-y-5">
       <PageHeader title="Catalog" subtitle={`${tr("Prices and stock of")} ${pick(b, "name") || b.code}`} action={can("catalog", "create") && <Button onClick={newProduct}><Plus className="size-4" /> {tr("New Product")}</Button>} />
-      <div className="relative max-w-sm"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Name, code or barcode" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
+      <div className="relative max-w-sm"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder={tr("Name, code or barcode")} value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
       <ErrorNote>{loadError || act.error}</ErrorNote>
       <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => {
         const f = e.target.files?.[0];

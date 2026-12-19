@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { BookOpen, CheckCircle2, Download, FileSpreadsheet, FileText, Play } from "lucide-react";
+import { BookOpen, CheckCircle2, Download, FileSpreadsheet, FileText, Play, Plus } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { Empty, ErrorNote, useData } from "@/components/kso";
-import { Badge, Button, Card, Input, PageHeader, Section } from "@/components/ui";
+import { Badge, Button, Card, Input, Modal, PageHeader, Section } from "@/components/ui";
 import { apiFetch, downloadFile } from "@/lib/api";
 
 interface ReportItem {
@@ -41,13 +41,17 @@ interface JournalData {
 }
 
 export default function ReportsPage() {
-  const { tr, activeBranchId } = useAuth();
+  const { tr, can, branches, activeBranchId } = useAuth();
   const [mode, setMode] = useState<"explorer" | "journal">("explorer");
   const [domain, setDomain] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [activeRun, setActiveRun] = useState<ReportRunOut | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  const [adjOpen, setAdjOpen] = useState(false);
+  const [adjAmt, setAdjAmt] = useState("10000");
+  const [adjRef, setAdjRef] = useState("REFUND-ADJ-01");
+  const [adjDesc, setAdjDesc] = useState("Post-close refund adjustment");
 
   const meta = useData<{ catalog: ReportItem[] }>("/reports", 60000);
   const journal = useData<JournalData>("/journal", 30000);
@@ -67,9 +71,33 @@ export default function ReportsPage() {
       });
       setActiveRun(res);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Report failed");
+      setErr(e instanceof Error ? e.message : tr("Report failed"));
     } finally {
       setRunning(null);
+    }
+  };
+
+  const postAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const shopId = branches[0]?.shop_id;
+    if (!shopId) return;
+    setErr("");
+    try {
+      await apiFetch("/journal/adjustments", {
+        method: "POST",
+        body: JSON.stringify({
+          shop_id: shopId,
+          outlet_id: activeBranchId || undefined,
+          currency: "KHR",
+          amount: adjAmt,
+          source_ref: adjRef,
+          description: adjDesc,
+        }),
+      });
+      setAdjOpen(false);
+      await journal.reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : tr("Adjustment failed"));
     }
   };
 
@@ -112,7 +140,7 @@ export default function ReportsPage() {
                   domain === d ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {d}
+                {tr(d)}
               </button>
             ))}
             <Input
@@ -136,7 +164,7 @@ export default function ReportsPage() {
                 </div>
                 <div className="mt-4 flex items-center gap-2">
                   <Button variant="secondary" className="h-8 text-xs" disabled={running === r.code} onClick={() => runReport(r.code)}>
-                    <Play className="size-3.5" /> {running === r.code ? tr("Loading data...") : "Run Report"}
+                    <Play className="size-3.5" /> {running === r.code ? tr("Loading data...") : tr("Run Report")}
                   </Button>
                 </div>
               </Card>
@@ -145,7 +173,7 @@ export default function ReportsPage() {
 
           {activeRun && (
             <Section
-              title={`${activeRun.report_type} (${activeRun.rows.length} rows)`}
+              title={`${activeRun.report_type} (${activeRun.rows.length})`}
               description={`Cutoff: ${activeRun.cutoff}`}
               actions={
                 <div className="flex items-center gap-2">
@@ -167,7 +195,7 @@ export default function ReportsPage() {
                   <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                     <tr>
                       {activeRun.headers.map((h) => (
-                        <th key={h} className="px-4 py-2.5 whitespace-nowrap">{h}</th>
+                        <th key={h} className="px-4 py-2.5 whitespace-nowrap">{tr(h)}</th>
                       ))}
                     </tr>
                   </thead>
@@ -191,7 +219,7 @@ export default function ReportsPage() {
           title={tr("Double-Entry Journal")}
           description={tr("Immutable accounting entries with live currency trial balance check")}
           actions={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge tone={journal.data?.balanced ? "success" : "danger"}>
                 <CheckCircle2 className="mr-1 inline size-3.5" />
                 {journal.data?.balanced ? tr("BALANCED") : tr("UNBALANCED")}
@@ -201,6 +229,11 @@ export default function ReportsPage() {
                   {tb.currency}: DR {tb.total_debit} / CR {tb.total_credit}
                 </Badge>
               ))}
+              {can("settlements", "approve") && (
+                <Button variant="secondary" className="h-8 text-xs" onClick={() => setAdjOpen(true)}>
+                  <Plus className="size-3.5" /> {tr("Post Adjustment")}
+                </Button>
+              )}
             </div>
           }
           flush
@@ -209,12 +242,12 @@ export default function ReportsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-2.5">Entry #</th>
-                  <th className="px-4 py-2.5">Account</th>
-                  <th className="px-4 py-2.5">Description</th>
-                  <th className="px-4 py-2.5 text-right">Debit</th>
-                  <th className="px-4 py-2.5 text-right">Credit</th>
-                  <th className="px-4 py-2.5">Currency</th>
+                  <th className="px-4 py-2.5">{tr("Entry #")}</th>
+                  <th className="px-4 py-2.5">{tr("Account")}</th>
+                  <th className="px-4 py-2.5">{tr("Description")}</th>
+                  <th className="px-4 py-2.5 text-right">{tr("Debit")}</th>
+                  <th className="px-4 py-2.5 text-right">{tr("Credit")}</th>
+                  <th className="px-4 py-2.5">{tr("Currency")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -234,6 +267,27 @@ export default function ReportsPage() {
           </div>
         </Section>
       )}
+
+      <Modal open={adjOpen} onClose={() => setAdjOpen(false)} title={tr("Post Journal Adjustment")}>
+        <form onSubmit={postAdjustment} className="space-y-3">
+          <label className="block text-xs font-medium text-muted-foreground">
+            {tr("Reference")}
+            <Input required value={adjRef} onChange={(e) => setAdjRef(e.target.value)} />
+          </label>
+          <label className="block text-xs font-medium text-muted-foreground">
+            {tr("Amount (KHR)")}
+            <Input type="number" required value={adjAmt} onChange={(e) => setAdjAmt(e.target.value)} />
+          </label>
+          <label className="block text-xs font-medium text-muted-foreground">
+            {tr("Description")}
+            <Input required value={adjDesc} onChange={(e) => setAdjDesc(e.target.value)} />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setAdjOpen(false)}>{tr("Cancel")}</Button>
+            <Button type="submit">{tr("Post Entry")}</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

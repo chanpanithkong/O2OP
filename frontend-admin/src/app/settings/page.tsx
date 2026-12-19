@@ -35,12 +35,23 @@ export default function SettingsPage() {
   const [s, setS] = useState<Settings | null>(null);
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [msg, setMsg] = useState("");
+  const canView = can("settings", "view");
   const editable = can("settings", "update");
 
   useEffect(() => {
+    if (!canView) return;
     apiFetch<Settings>("/settings").then(setS).catch((e) => setMsg(e.message));
     apiFetch<SystemHealth>("/system/health").then(setHealth).catch(() => {});
-  }, []);
+  }, [canView]);
+
+  if (!canView) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title={tr("Settings")} subtitle={tr("Organisation profile, RBAC permissions matrix, and system backup health")} />
+        <Card className="p-6 text-sm text-muted-foreground">{tr("Settings are restricted to Platform Administrators.")}</Card>
+      </div>
+    );
+  }
 
   const field = (key: keyof Settings, label: string, type = "text") =>
     s ? (
@@ -132,9 +143,9 @@ export default function SettingsPage() {
               <label className="text-xs font-medium text-muted-foreground">
                 {tr("Default Language")}
                 <Select disabled={!editable} value={s.default_lang} onChange={(e) => setS({ ...s, default_lang: e.target.value as "en" | "km" | "zh" })}>
-                  <option value="en">English</option>
-                  <option value="km">ខ្មែរ</option>
-                  <option value="zh">中文</option>
+                  <option value="en">{tr("English")}</option>
+                  <option value="km">{tr("Khmer")}</option>
+                  <option value="zh">{tr("Chinese")}</option>
                 </Select>
               </label>
               {field("exchange_rate_khr", "Exchange Rate (KHR per USD)", "number")}

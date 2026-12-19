@@ -3,6 +3,7 @@
 import React from "react";
 import { Store } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
+import { LanguageSwitcher } from "@/components/language-switcher";
 
 /** Frame of every page a customer sees: shop name, language, nothing from the console. */
 export function PublicShell({ name, sub, accent, actions, children }: { name: string; sub?: string; accent?: string | null; actions?: React.ReactNode; children: React.ReactNode }) {
@@ -17,9 +18,7 @@ export function PublicShell({ name, sub, accent, actions, children }: { name: st
             {sub && <p className="truncate text-xs text-muted-foreground khmer-safe">{sub}</p>}
           </div>
           {actions}
-          <button type="button" onClick={() => setLang(lang === "km" ? "en" : "km")} className="h-9 shrink-0 cursor-pointer rounded-full border border-border px-3 text-xs font-semibold">
-            {lang === "km" ? "EN" : "ខ្មែរ"}
-          </button>
+          <LanguageSwitcher lang={lang} onChange={setLang} />
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-5">{children}</main>

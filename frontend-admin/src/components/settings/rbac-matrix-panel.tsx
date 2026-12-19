@@ -77,7 +77,7 @@ export function RbacMatrixPanel() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border bg-muted/40 text-muted-foreground">
               <tr>
-                <th className="sticky left-0 bg-muted/40 px-4 py-2.5">Module</th>
+                <th className="sticky left-0 bg-muted/40 px-4 py-2.5">{tr("Module")}</th>
                 {roleList.map((r) => (
                   <th key={r.code} className="px-3 py-2.5 text-center whitespace-nowrap">{r.name_en}</th>
                 ))}
@@ -132,7 +132,7 @@ export function RbacMatrixPanel() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-2.5">Module</th>
+                  <th className="px-4 py-2.5">{tr("Module")}</th>
                   {["View", "Create", "Update", "Delete", "Approve", "Process", "Export", "Manage"].map((h) => (
                     <th key={h} className="px-2 py-2.5 text-center">{h}</th>
                   ))}

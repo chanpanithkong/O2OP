@@ -41,6 +41,7 @@ htmlcov/
 *.sqlite
 *.sqlite3
 *_dev.db*
+*.dump.gz
 backend/uploads/
 uploads/
 

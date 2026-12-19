@@ -32,7 +32,7 @@ export default function AuditLogsPage() {
     <div className="space-y-5">
       <PageHeader title={tr("Audit Log")} subtitle={tr("Append-only record of every create, update, approval and deletion")} />
       <Card className="p-4">
-        <Input className="mb-4 max-w-md" placeholder="Filter by action, entity, role or endpoint..." value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="mb-4 max-w-md" placeholder={tr("Filter by action, entity, role or endpoint...")} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>

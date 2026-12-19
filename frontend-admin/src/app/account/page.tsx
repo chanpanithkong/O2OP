@@ -37,16 +37,16 @@ export default function AccountPage() {
           <label className="block pt-2 text-xs font-medium text-muted-foreground">
             {tr("Interface Language")}
             <Select value={lang} onChange={(e) => setLang(e.target.value as "en" | "km")}>
-              <option value="en">English</option>
-              <option value="km">ខ្មែរ</option>
+              <option value="en">{tr("English")}</option>
+              <option value="km">{tr("Khmer")}</option>
             </Select>
           </label>
         </Card>
         <Card className="p-5">
           <form onSubmit={change} className="space-y-3">
             <h2 className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4" /> {tr("Change Password")}</h2>
-            <Input type="password" placeholder="Current password" value={cur} onChange={(e) => setCur(e.target.value)} required />
-            <Input type="password" placeholder="New password (8+ chars, upper, lower, digit, symbol)" value={next} onChange={(e) => setNext(e.target.value)} required />
+            <Input type="password" placeholder={tr("Current password")} value={cur} onChange={(e) => setCur(e.target.value)} required />
+            <Input type="password" placeholder={tr("New password (8+ chars, upper, lower, digit, symbol)")} value={next} onChange={(e) => setNext(e.target.value)} required />
             {msg && <p className="text-xs">{msg}</p>}
             <Button type="submit" variant="secondary">{tr("Save")}</Button>
           </form>

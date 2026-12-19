@@ -145,7 +145,7 @@ function UsersPageInner() {
         <Card className="p-4">
           <div className="relative mb-4 max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-9" placeholder="Search name, username, e-mail or role..." value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="pl-9" placeholder={tr("Search name, username, e-mail or role...")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -234,7 +234,7 @@ function UsersPageInner() {
               <Input value={form.full_name_km} onChange={(e) => setForm({ ...form, full_name_km: e.target.value })} />
             </label>
             <label className="text-xs font-medium text-muted-foreground">{tr("Phone")}*
-              <Input value={form.phone} placeholder="012345678" onChange={(e) => setForm({ ...form, phone: e.target.value })} required />
+              <Input value={form.phone} placeholder={tr("012345678")} onChange={(e) => setForm({ ...form, phone: e.target.value })} required />
             </label>
             <label className="text-xs font-medium text-muted-foreground">{tr("Role")}*
               <Select value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })} required>

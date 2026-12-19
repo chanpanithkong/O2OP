@@ -78,9 +78,9 @@ function PhoneSignIn({ onDone }: { onDone: () => void }) {
       }}
     >
       <p className="text-sm khmer-safe">{tr("Sign in with your phone to keep your orders on any device. It is optional.")}</p>
-      {!c ? <Input type="tel" placeholder="012 345 678" aria-label={tr("Phone")} value={phone} onChange={(e) => setPhone(e.target.value)} required /> : (
+      {!c ? <Input type="tel" placeholder={tr("012 345 678")} aria-label={tr("Phone")} value={phone} onChange={(e) => setPhone(e.target.value)} required /> : (
         <>
-          <Input inputMode="numeric" maxLength={6} placeholder="6-digit code" aria-label={tr("6-digit code")} value={code} onChange={(e) => setCode(e.target.value)} required />
+          <Input inputMode="numeric" maxLength={6} placeholder={tr("6-digit code")} aria-label={tr("6-digit code")} value={code} onChange={(e) => setCode(e.target.value)} required />
           {c.dev_code && <p className="text-xs text-warning">{tr("Development code")}: <b>{c.dev_code}</b></p>}
         </>
       )}
@@ -272,7 +272,7 @@ function Storefront() {
 
       <div className="relative mb-3">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="h-11 pl-9" placeholder="Search the menu" aria-label={tr("Search the menu")} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <Input className="h-11 pl-9" placeholder={tr("Search the menu")} aria-label={tr("Search the menu")} value={typed} onChange={(e) => setTyped(e.target.value)} />
       </div>
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {["", ...(list.data?.categories ?? [])].map((c) => (
@@ -355,11 +355,11 @@ function Storefront() {
                 </div>
                 {quote.mode === "PICKUP" && (
                   <div className="grid grid-cols-2 gap-2">
-                    <Input placeholder="Your name (optional)" value={contact.name} maxLength={80} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
-                    <Input type="tel" placeholder="Phone (optional)" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                    <Input placeholder={tr("Your name (optional)")} value={contact.name} maxLength={80} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
+                    <Input type="tel" placeholder={tr("Phone (optional)")} value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
                   </div>
                 )}
-                <Input placeholder="Note for the shop (optional)" value={contact.note} maxLength={300} onChange={(e) => setContact({ ...contact, note: e.target.value })} />
+                <Input placeholder={tr("Note for the shop (optional)")} value={contact.note} maxLength={300} onChange={(e) => setContact({ ...contact, note: e.target.value })} />
               </>
             )}
             <ErrorNote>{error}</ErrorNote>

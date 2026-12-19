@@ -813,7 +813,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               {/* User Menu + Display Preferences */}
               <div className="relative" ref={userMenuRef}>
-                <Tooltip content={tr("Account, Theme & Display Preferences")} side="bottom">
+                <Tooltip content={userMenuOpen ? "" : tr("Account, Theme & Display Preferences")} side="bottom">
                   <button
                     type="button"
                     aria-haspopup="menu"

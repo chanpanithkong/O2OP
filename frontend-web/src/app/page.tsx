@@ -3,10 +3,10 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Flame, MapPin, Moon, Phone, Mail, Store, Sun, Tag, Truck } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { DashboardSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api";
-import { Lang, setCurrentLang, translate } from "@/lib/i18n";
 
 interface StorefrontData {
   operator: { name_en: string; name_km: string; phone: string; email: string; address: string; exchange_rate_khr: number };
@@ -42,17 +42,42 @@ interface StorefrontData {
 }
 
 export default function PublicStorefrontHome() {
+  const { lang, setLang, tr } = useAuth();
   const [data, setData] = useState<StorefrontData | null>(null);
   const [err, setErr] = useState("");
-  const [lang, setLangState] = useState<Lang>("en");
   const [dark, setDark] = useState(false);
+  const [estLat, setEstLat] = useState("11.565");
+  const [estLng, setEstLng] = useState("104.925");
+  const [estMsg, setEstMsg] = useState("");
+  const [vCode, setVCode] = useState("WELCOME2000");
+  const [vMsg, setVMsg] = useState("");
 
-  const setLang = (l: Lang) => {
-    setLangState(l);
-    setCurrentLang(l);
+  const checkDelivery = async () => {
+    const outletId = data?.shops?.[0]?.outlets?.[0]?.id;
+    if (!outletId) return;
     try {
-      localStorage.setItem("kso_web_lang", l);
-    } catch {}
+      const res = await apiFetch<{ eligible: boolean; zone_code?: string; fee?: string; currency?: string; fallback_mode?: string }>("/delivery/quotes", {
+        method: "POST",
+        body: JSON.stringify({ outlet_id: outletId, mode: "DELIVERY", latitude: Number(estLat), longitude: Number(estLng), merchandise_subtotal: "18000" }),
+      });
+      setEstMsg(res.eligible ? `${res.zone_code}: ${res.fee} ${res.currency}` : `${tr("Outside coverage")} (${res.fallback_mode || "PICKUP"})`);
+    } catch (e) {
+      setEstMsg(e instanceof Error ? e.message : tr("Quote error"));
+    }
+  };
+
+  const checkVoucher = async () => {
+    const shopId = data?.shops?.[0]?.id;
+    if (!shopId) return;
+    try {
+      const res = await apiFetch<{ eligible: boolean; discount_amount?: string; currency?: string; reason?: string }>("/vouchers/validate", {
+        method: "POST",
+        body: JSON.stringify({ shop_id: shopId, code: vCode, merchandise_subtotal: "20000" }),
+      });
+      setVMsg(res.eligible ? `${tr("Eligible")}: -${res.discount_amount} ${res.currency}` : `${tr("Not eligible")}: ${res.reason || ""}`);
+    } catch (e) {
+      setVMsg(e instanceof Error ? e.message : tr("Validation error"));
+    }
   };
 
   const toggleDark = () => {
@@ -69,8 +94,6 @@ export default function PublicStorefrontHome() {
       .then(setData)
       .catch((e) => setErr(e instanceof Error ? e.message : "Failed to load storefront"));
   }, []);
-
-  const tr = (s: string) => translate(s, lang);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -137,6 +160,58 @@ export default function PublicStorefrontHome() {
                 </div>
               </section>
             )}
+
+            <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
+                <h2 className="flex items-center gap-2 text-sm font-semibold khmer-safe">
+                  <Truck className="size-4 text-primary" /> {tr("Estimate Delivery Fee")}
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={estLat}
+                    onChange={(e) => setEstLat(e.target.value)}
+                    placeholder={tr("Latitude")}
+                    className="h-9 w-28 rounded-lg border border-border bg-background px-2.5 text-xs font-mono"
+                  />
+                  <input
+                    value={estLng}
+                    onChange={(e) => setEstLng(e.target.value)}
+                    placeholder={tr("Longitude")}
+                    className="h-9 w-28 rounded-lg border border-border bg-background px-2.5 text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={checkDelivery}
+                    className="h-9 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                  >
+                    {tr("Check Fee")}
+                  </button>
+                </div>
+                {estMsg && <p className="text-xs font-medium text-primary">{estMsg}</p>}
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
+                <h2 className="flex items-center gap-2 text-sm font-semibold khmer-safe">
+                  <Tag className="size-4 text-primary" /> {tr("Check Voucher Code")}
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={vCode}
+                    onChange={(e) => setVCode(e.target.value)}
+                    placeholder={tr("Voucher code")}
+                    className="h-9 flex-1 min-w-36 rounded-lg border border-border bg-background px-2.5 text-xs font-mono uppercase"
+                  />
+                  <button
+                    type="button"
+                    onClick={checkVoucher}
+                    className="h-9 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                  >
+                    {tr("Validate")}
+                  </button>
+                </div>
+                {vMsg && <p className="text-xs font-medium text-success">{vMsg}</p>}
+              </div>
+            </section>
 
             <section className="space-y-3">
               <h2 className="flex items-center gap-2 text-base font-semibold khmer-safe">

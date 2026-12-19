@@ -142,7 +142,7 @@ function Orders() {
       {loose.map((i) => <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-soft/60 p-3 text-sm khmer-safe"><span>{tr("Orders at risk")}: {i.reason}</span>{can("orders", "process") && <Button size="sm" variant="outline" onClick={() => setFix(i)}>{tr("Solved")}</Button>}</div>)}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs value={tab} onChange={setTab} items={[{ id: "open", label: "Open" }, { id: "all", label: "All" }]} />
-        <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Order number or name" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
+        <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder={tr("Order number or name")} value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
       </div>
       {data?.length === 0 && <Card><Empty>{tr("No orders here")}</Empty></Card>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

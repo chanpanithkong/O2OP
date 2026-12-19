@@ -110,7 +110,7 @@ export default function PosPage() {
         <div className="space-y-3">
           <form onSubmit={onScan} className="relative">
             <ScanBarcode className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground" />
-            <Input ref={scan} className="h-12 pl-10 text-base" placeholder="Scan a barcode or search" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+            <Input ref={scan} className="h-12 pl-10 text-base" placeholder={tr("Scan a barcode or search")} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           </form>
           <div className="flex flex-wrap gap-2">{["", ...new Set(products.filter((p) => sellable(p).length).map((p) => p.category))].map((c) => <Button key={c} size="sm" variant={cat === c ? "primary" : "outline"} onClick={() => setCat(c)}>{c ? tr(c) : tr("All")}</Button>)}</div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -146,7 +146,7 @@ export default function PosPage() {
             </ul>
           )}
           {can("pos", "approve") && lines.length > 0 && (
-            <div className="mt-3 grid grid-cols-2 gap-2"><Input inputMode="decimal" placeholder="Discount" value={discount.amount} onChange={(e) => { key.next(); setDiscount({ ...discount, amount: e.target.value.replace(/[^\d.]/g, "") }); }} /><Input placeholder="Reason" value={discount.reason} onChange={(e) => { key.next(); setDiscount({ ...discount, reason: e.target.value }); }} /></div>
+            <div className="mt-3 grid grid-cols-2 gap-2"><Input inputMode="decimal" placeholder={tr("Discount")} value={discount.amount} onChange={(e) => { key.next(); setDiscount({ ...discount, amount: e.target.value.replace(/[^\d.]/g, "") }); }} /><Input placeholder={tr("Reason")} value={discount.reason} onChange={(e) => { key.next(); setDiscount({ ...discount, reason: e.target.value }); }} /></div>
           )}
           <div className="mt-3 border-t border-border pt-3">
             {totals && Number(totals.tax) > 0 && <p className="flex justify-between text-sm text-muted-foreground"><span>{tr("Tax")}</span><span>{money(totals.tax, currency)}</span></p>}

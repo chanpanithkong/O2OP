@@ -136,6 +136,6 @@ async def dashboard_summary(
         "period": period,
         "kpis": cards,
         "series": list(day_buckets.values()),
-        "channel_mix": [{"name": k, "value": v} for k, v in channel_counts.items() if v > 0] or [{"name": "WEB", "value": 1}, {"name": "POS", "value": 1}],
+        "channel_mix": [{"name": k, "value": v} for k, v in channel_counts.items() if v > 0],
         "recent_activity": [{"action": a.action, "entity_type": a.entity_type, "entity_id": a.entity_id, "created_at": a.created_at.isoformat()} for a in recent],
     })

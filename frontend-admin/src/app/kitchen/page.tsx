@@ -48,7 +48,7 @@ function TicketCard({ t, pack, now, onChanged }: { t: Ticket; pack: boolean; now
       <ErrorNote className="mb-2">{error}</ErrorNote>
       {mine && pack && !all && (
         <form className="mb-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void post(`/tickets/${t.id}/scan`, { code: code.trim() }); setCode(""); }}>
-          <Input className="h-11" autoFocus placeholder="Scan or type the code" value={code} onChange={(e) => setCode(e.target.value)} required />
+          <Input className="h-11" autoFocus placeholder={tr("Scan or type the code")} value={code} onChange={(e) => setCode(e.target.value)} required />
           <Button type="submit" className="h-11" aria-label={tr("Check")} disabled={busy || !online}><ScanLine className="size-5" /></Button>
         </form>
       )}
@@ -65,7 +65,7 @@ function TicketCard({ t, pack, now, onChanged }: { t: Ticket; pack: boolean; now
           <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); await post(`/orders/${t.order_id}/issues`, { kind: "SHORTAGE", line_ids: short, reason: why }); setShort(null); }}>
             <p className="text-sm text-muted-foreground khmer-safe">{tr("The customer decides: continue without these items, or cancel.")}</p>
             {t.lines.map((x) => <label key={x.id} className="flex items-center gap-2 text-sm khmer-safe"><input type="checkbox" className="size-5" checked={short.includes(x.order_line_id)} onChange={(e) => setShort(e.target.checked ? [...short, x.order_line_id] : short.filter((i) => i !== x.order_line_id))} />{x.qty} × {pick(x, "title")}</label>)}
-            <Input placeholder="Reason" value={why} onChange={(e) => setWhy(e.target.value)} minLength={3} required />
+            <Input placeholder={tr("Reason")} value={why} onChange={(e) => setWhy(e.target.value)} minLength={3} required />
             <Button type="submit" variant="danger" disabled={busy || short.length === 0}>{tr("Ask the customer")}</Button>
           </form>
         </Modal>
