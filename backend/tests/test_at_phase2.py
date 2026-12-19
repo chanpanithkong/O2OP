@@ -412,3 +412,23 @@ async def test_partner_integrations_config_and_health(client: AsyncClient):
         t = await client.post("/api/v1/settings/integrations/test", headers=admin_h, json={"partner": partner})
         assert t.status_code == 200, t.text
         assert t.json()["data"]["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_customer_self_service_portal(client: AsyncClient):
+    """Customer Self-Service Portal (/account): overview, save & delete delivery addresses."""
+    buyer = f"buyer:portal-{uuid.uuid4().hex[:6]}"
+    r = await client.post("/api/v1/customer/addresses", json={
+        "buyer_ref": buyer, "latitude": 11.565, "longitude": 104.925, "landmark": "Wat Phnom Gate 2", "contact_phone": "+85512999888",
+    })
+    assert r.status_code == 201, r.text
+    addr_id = r.json()["data"]["id"]
+
+    ov = await client.get(f"/api/v1/customer/overview?buyer_ref={buyer}")
+    assert ov.status_code == 200, ov.text
+    assert len(ov.json()["data"]["addresses"]) == 1
+    assert ov.json()["data"]["addresses"][0]["landmark"] == "Wat Phnom Gate 2"
+
+    dl = await client.delete(f"/api/v1/customer/addresses/{addr_id}?buyer_ref={buyer}")
+    assert dl.status_code == 200
+    assert dl.json()["data"]["deleted"] is True

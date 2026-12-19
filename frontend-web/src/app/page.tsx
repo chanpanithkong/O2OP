@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Flame, MapPin, Moon, Phone, Mail, Store, Sun, Tag, Truck } from "lucide-react";
+import { ArrowRight, Flame, MapPin, Moon, Phone, Mail, Store, Sun, Tag, Truck, User } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { DashboardSkeleton } from "@/components/skeletons";
@@ -106,6 +106,12 @@ export default function PublicStorefrontHome() {
             </span>
           </Link>
           <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/account"
+              className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3.5 text-xs font-medium text-foreground hover:bg-muted/60"
+            >
+              <User className="size-3.5 text-primary" /> {tr("My Account")}
+            </Link>
             <LanguageSwitcher lang={lang} onChange={setLang} />
             <button
               type="button"
