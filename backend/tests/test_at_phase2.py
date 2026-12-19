@@ -337,3 +337,44 @@ async def test_m17_telegram_and_m18_reports_and_storefront(client: AsyncClient):
     health = await client.get("/api/v1/system/health", headers=admin_h)
     assert health.status_code == 200
     assert health.json()["data"]["status"] == "HEALTHY"
+
+
+@pytest.mark.asyncio
+async def test_m11_exact_srs_delivery_and_courier_webhook(client: AsyncClient):
+    """API-030, API-031, API-032: Exact SRS /deliveries, /deliveries/{id}/attempts, and authenticated /webhooks/courier."""
+    owner_h = await _login(client, "owner", "Owner@2026!")
+    async with AsyncSessionLocal() as db_session:
+        shop = (await db_session.execute(select(Shop).where(Shop.slug == "chan-cafe"))).scalar_one()
+        pp = (await db_session.execute(select(Outlet).where(Outlet.code == "PP01"))).scalar_one()
+        ord_row = Order(
+            id=uuid.uuid4(), shop_id=shop.id, outlet_id=pp.id, public_no=f"PP01-DEL-{uuid.uuid4().hex[:6]}",
+            buyer_ref="guest:del", source="WEB", mode="DELIVERY", currency="KHR", tender="CASH",
+            gross=Decimal("15000"), discount=Decimal(0), tax=Decimal(0), total=Decimal("15000"),
+            pay_state="DUE_AT_COUNTER", fulfillment="READY", placed_at=clock.now(),
+        )
+        db_session.add(ord_row)
+        await db_session.commit()
+
+    # API-030: POST /deliveries
+    job_key = f"EXT-JOB-{uuid.uuid4().hex[:8]}"
+    r = await client.post("/api/v1/deliveries", headers=owner_h, json={
+        "order_id": str(ord_row.id), "provider": "EXTERNAL", "external_job_key": job_key, "cod_due": "15000",
+    })
+    assert r.status_code == 201, r.text
+    disp_id = r.json()["data"]["id"]
+
+    # API-032: POST /webhooks/courier (secret check + deduplication)
+    sec = get_settings().PAYMENT_CALLBACK_KEY
+    r = await client.post("/api/v1/webhooks/courier", json={"event_id": "evt-1", "external_job_key": job_key, "status": "IN_TRANSIT"}, headers={"X-Courier-Webhook-Secret": "bad"})
+    assert r.status_code == 401
+    r1 = await client.post("/api/v1/webhooks/courier", json={"event_id": "evt-1", "external_job_key": job_key, "status": "IN_TRANSIT"}, headers={"X-Courier-Webhook-Secret": sec})
+    assert r1.status_code == 200 and r1.json()["data"]["deduplicated"] is False and r1.json()["data"]["state"] == "IN_TRANSIT"
+    r2 = await client.post("/api/v1/webhooks/courier", json={"event_id": "evt-1", "external_job_key": job_key, "status": "IN_TRANSIT"}, headers={"X-Courier-Webhook-Secret": sec})
+    assert r2.status_code == 200 and r2.json()["data"]["deduplicated"] is True
+
+    # API-031: POST /deliveries/{id}/attempts
+    r = await client.post(f"/api/v1/deliveries/{disp_id}/attempts", headers=owner_h, json={
+        "outcome": "DELIVERED", "proof_ref": "photo://pod-123.jpg", "cod_collected": "15000",
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["state"] == "DELIVERED"

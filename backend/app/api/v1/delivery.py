@@ -4,7 +4,7 @@ from decimal import Decimal
 import math
 from typing import Any, Dict, List, Optional
 import uuid
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -350,3 +350,73 @@ async def fail_dispatch(dispatch_id: uuid.UUID, body: FailIn, user: CurrentUser 
     await record_audit_log(db, user_id=user.id, role_code=user.role_code, action="FAIL", entity_type="DeliveryDispatch", entity_id=str(d.id), new_values={"reason": body.reason, "state": d.state})
     await db.commit()
     return ok({"id": str(d.id), "state": d.state, "failed_reason": d.failed_reason})
+
+
+class DeliveryAttemptIn(BaseModel):
+    outcome: str = Field(pattern="^(DELIVERED|FAILED)$")
+    proof_ref: Optional[str] = None
+    cod_collected: Decimal = Decimal(0)
+    currency: Optional[str] = None
+    reason: Optional[str] = None
+    return_to_outlet: bool = True
+
+
+class CourierWebhookIn(BaseModel):
+    provider: str = "external_courier"
+    event_id: str = Field(min_length=2, max_length=80)
+    external_job_key: str = Field(min_length=2, max_length=80)
+    status: str  # IN_TRANSIT | DELIVERED | FAILED
+    proof_ref: Optional[str] = None
+    cod_collected: Decimal = Decimal(0)
+
+
+@router.post("/deliveries", status_code=201)
+async def create_delivery_srs(body: DispatchIn, user: CurrentUser = Depends(require_permission("delivery", "process")), db: AsyncSession = Depends(get_db)):
+    """API-030 (M11): Exact SRS contract for dispatching an order to an internal rider or approved third party."""
+    return await create_dispatch(body, user=user, db=db)
+
+
+@router.post("/deliveries/{dispatch_id}/attempts")
+async def record_delivery_attempt(dispatch_id: uuid.UUID, body: DeliveryAttemptIn, user: CurrentUser = Depends(require_permission("delivery", "process")), db: AsyncSession = Depends(get_db)):
+    """API-031 (M11): Unified rider delivery attempt endpoint (DELIVERED with proof+COD, or FAILED with return custody)."""
+    if body.outcome == "DELIVERED":
+        if not body.proof_ref:
+            raise bad_request("PROOF_REQUIRED", "Proof reference is required for delivered handoff")
+        return await handoff_dispatch(dispatch_id, HandoffIn(proof_ref=body.proof_ref, cod_collected=body.cod_collected), user=user, db=db)
+    return await fail_dispatch(dispatch_id, FailIn(reason=body.reason or "Delivery attempt failed", return_to_outlet=body.return_to_outlet), user=user, db=db)
+
+
+@router.post("/webhooks/courier")
+async def courier_webhook(
+    body: CourierWebhookIn,
+    x_courier_webhook_secret: Optional[str] = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    """API-032 (M11): Authenticated external courier partner webhook with durable idempotent event acknowledgment."""
+    expected = get_settings().PAYMENT_CALLBACK_KEY
+    if expected and x_courier_webhook_secret != expected:
+        from app.core.exceptions import unauthorized
+        raise unauthorized("INVALID_COURIER_SIGNATURE", "Invalid courier partner webhook secret")
+
+    d = (await db.execute(select(DeliveryDispatch).where(DeliveryDispatch.external_job_key == body.external_job_key))).scalar_one_or_none()
+    if not d:
+        raise not_found("DeliveryDispatch")
+
+    seen_events = list((d.details or {}).get("courier_events", []))
+    if body.event_id in seen_events:
+        return ok({"acknowledged": True, "deduplicated": True, "dispatch_id": str(d.id), "state": d.state})
+
+    seen_events.append(body.event_id)
+    new_state = body.status.upper()
+    if new_state in ("IN_TRANSIT", "DELIVERED", "FAILED", "RETURNED"):
+        d.state = new_state
+        if new_state == "DELIVERED":
+            d.delivered_at = clock.now()
+            if body.proof_ref:
+                d.proof_ref = body.proof_ref
+            if body.cod_collected > 0:
+                d.cod_collected = body.cod_collected
+    d.details = {**(d.details or {}), "courier_events": seen_events}
+    d.version += 1
+    await db.commit()
+    return ok({"acknowledged": True, "deduplicated": False, "dispatch_id": str(d.id), "state": d.state})
