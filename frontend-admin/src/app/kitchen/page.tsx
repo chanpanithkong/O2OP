@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Check, ScanLine, TriangleAlert } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, ScanLine, TriangleAlert, Volume2, VolumeX } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { Empty, ErrorNote, NoBranch, OfflineNote, Tabs, useBranch, useData, useOnline, useRun } from "@/components/kso";
 import { Badge, Button, Card, Input, Modal, PageHeader, cn } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
 import { type OptionName, clockTime, detail, json, pick } from "@/lib/kso";
+import { isSoundEnabled, playOrderChime, setSoundEnabled } from "@/lib/sound";
 
 interface Station { id: string; code: string; name_km: string; name_en: string; kind: string; open: number }
 interface Line { id: string; order_line_id: string; title_km: string; title_en: string; sku: string; attributes: Record<string, string>; options: OptionName[]; qty: string; checked: string }
@@ -83,11 +84,43 @@ export default function KitchenPage() {
   const s = stations.data?.find((x) => x.id === picked) ?? stations.data?.[0];
   const { data, error, reload } = useData<Ticket[]>(s ? `/stations/${s.id}/tickets` : null, 3000);
   const [now, setNow] = useState(() => Date.now());
+  const [soundOn, setSoundOn] = useState(true);
+  const seenTicketsRef = useRef<Set<string> | null>(null);
+  useEffect(() => { setSoundOn(isSoundEnabled()); }, []);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    if (!data) return;
+    const queuedIds = data.filter((t) => t.state === "QUEUED").map((t) => t.id);
+    if (seenTicketsRef.current === null) {
+      seenTicketsRef.current = new Set(queuedIds);
+      return;
+    }
+    const hasNew = queuedIds.some((tid) => !seenTicketsRef.current!.has(tid));
+    queuedIds.forEach((tid) => seenTicketsRef.current!.add(tid));
+    if (hasNew) playOrderChime();
+  }, [data]);
   if (!b) return <NoBranch />;
   return (
     <div className="space-y-5">
-      <PageHeader title="Kitchen & Packing" subtitle="Oldest promise first. The first person to press Start owns the ticket." />
+      <PageHeader
+        title="Kitchen & Packing"
+        subtitle="Oldest promise first. The first person to press Start owns the ticket."
+        action={
+          <Button
+            variant="secondary"
+            className="h-9"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              setSoundEnabled(next);
+              if (next) playOrderChime();
+            }}
+          >
+            {soundOn ? <Volume2 className="size-4 text-primary" /> : <VolumeX className="size-4 text-muted-foreground" />}
+            {soundOn ? tr("Sound On") : tr("Sound Off")}
+          </Button>
+        }
+      />
       <OfflineNote />
       <ErrorNote>{stations.error || error}</ErrorNote>
       <Tabs value={s?.id ?? ""} onChange={(v) => { setPicked(v); localStorage.setItem("kso.station", v); }} items={(stations.data ?? []).map((x) => ({ id: x.id, label: pick(x, "name") || x.code, count: x.open }))} />

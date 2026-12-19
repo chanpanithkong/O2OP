@@ -1,13 +1,15 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Printer, Search } from "lucide-react";
+import { Printer, Search, Volume2, VolumeX } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { Empty, ErrorNote, type FieldDef, FormModal, KhqrPanel, NoBranch, OfflineNote, ReceiptSlip, Status, Tabs, useBranch, useData, useOnline, useOperationKey, useRun } from "@/components/kso";
+import { type Receipt80mmData, Receipt80mmModal } from "@/components/receipt-80mm";
 import { Badge, Button, Card, Input, Modal, PageHeader, cn } from "@/components/ui";
 import { ApiError, apiFetch } from "@/lib/api";
 import { type IntentView, type Issue, type OrderView, type ReceiptData, clockTime, detail, json, money, pick, when } from "@/lib/kso";
+import { isSoundEnabled, playOrderChime, setSoundEnabled } from "@/lib/sound";
 
 type Dialog = { title: string; intro?: string; submit?: string; danger?: boolean; fields: FieldDef[]; go: (v: Record<string, string>) => Promise<unknown> };
 interface ShiftRow { id: string; number: string; mine: boolean; state: string; currency: string }
@@ -21,6 +23,7 @@ function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const [d, setD] = useState<Dialog | null>(null);
   const [intent, setIntent] = useState<IntentView | null>(null);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [receipt80, setReceipt80] = useState<Receipt80mmData | null>(null);
   const [done, setDone] = useState("");
   const act = useRun();
   const key = useOperationKey();
@@ -115,7 +118,8 @@ function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => vo
         </div>
       </div>
       {d && <FormModal title={d.title} intro={d.intro} submit={d.submit} danger={d.danger} fields={d.fields} onSubmit={d.go} onClose={() => setD(null)} />}
-      {receipt && <Modal open onClose={() => setReceipt(null)} title="Receipt" maxWidth="max-w-sm"><ReceiptSlip r={receipt} /><Button className="no-print mt-4 w-full" onClick={() => window.print()}><Printer className="size-4" /> {tr("Print")}</Button></Modal>}
+      {receipt && <Modal open onClose={() => setReceipt(null)} title="Receipt" maxWidth="max-w-sm"><ReceiptSlip r={receipt} /><div className="no-print mt-4 flex gap-2"><Button className="flex-1" onClick={() => window.print()}><Printer className="size-4" /> {tr("Print")}</Button><Button variant="secondary" onClick={async () => { const r80 = await apiFetch<Receipt80mmData>(`/orders/${id}/receipt`); setReceipt(null); setReceipt80(r80); }}>{tr("80mm Receipt")}</Button></div></Modal>}
+      <Receipt80mmModal receipt={receipt80} onClose={() => setReceipt80(null)} />
     </Modal>
   );
 }
@@ -132,11 +136,43 @@ function Orders() {
   const { data, error, reload } = useData<OrderView[]>(b ? `/orders?outlet_id=${b.id}&page_size=100${tab === "open" ? "&state=open" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}` : null, 5000);
   const issues = useData<(Issue & { order_no: string | null })[]>(b ? `/issues?outlet_id=${b.id}` : null, 10000);
   const [fix, setFix] = useState<Issue | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  const seenOrdersRef = useRef<Set<string> | null>(null);
+  useEffect(() => { setSoundOn(isSoundEnabled()); }, []);
+  useEffect(() => {
+    if (!data) return;
+    const submittedIds = data.filter((o) => o.fulfillment === "SUBMITTED").map((o) => o.id);
+    if (seenOrdersRef.current === null) {
+      seenOrdersRef.current = new Set(submittedIds);
+      return;
+    }
+    const hasNew = submittedIds.some((oid) => !seenOrdersRef.current!.has(oid));
+    submittedIds.forEach((oid) => seenOrdersRef.current!.add(oid));
+    if (hasNew) playOrderChime();
+  }, [data]);
   if (!b) return <NoBranch />;
   const loose = issues.data?.filter((i) => !i.order_id) ?? [];
   return (
     <div className="space-y-5">
-      <PageHeader title="Orders" subtitle="New orders appear by themselves. Accepting sends the work to the stations." />
+      <PageHeader
+        title="Orders"
+        subtitle="New orders appear by themselves. Accepting sends the work to the stations."
+        action={
+          <Button
+            variant="secondary"
+            className="h-9"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              setSoundEnabled(next);
+              if (next) playOrderChime();
+            }}
+          >
+            {soundOn ? <Volume2 className="size-4 text-primary" /> : <VolumeX className="size-4 text-muted-foreground" />}
+            {soundOn ? tr("Sound On") : tr("Sound Off")}
+          </Button>
+        }
+      />
       <OfflineNote />
       <ErrorNote>{error}</ErrorNote>
       {loose.map((i) => <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-soft/60 p-3 text-sm khmer-safe"><span>{tr("Orders at risk")}: {i.reason}</span>{can("orders", "process") && <Button size="sm" variant="outline" onClick={() => setFix(i)}>{tr("Solved")}</Button>}</div>)}
