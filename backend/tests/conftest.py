@@ -14,6 +14,7 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="kso-test-")
 
 from app.core.database import AsyncSessionLocal, Base, engine  # noqa: E402
+from app.api.v1.auth import _login_attempts  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import clock  # noqa: E402
 from app.services.seed import seed_initial_data  # noqa: E402
@@ -44,7 +45,9 @@ async def setup_database():
 @pytest.fixture(autouse=True)
 def real_time():
     """Tests move the clock instead of sleeping; put it back afterwards."""
+    _login_attempts.clear()
     yield
+    _login_attempts.clear()
     clock.reset()
 
 
