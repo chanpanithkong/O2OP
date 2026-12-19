@@ -432,3 +432,34 @@ async def test_customer_self_service_portal(client: AsyncClient):
     dl = await client.delete(f"/api/v1/customer/addresses/{addr_id}?buyer_ref={buyer}")
     assert dl.status_code == 200
     assert dl.json()["data"]["deleted"] is True
+
+
+@pytest.mark.asyncio
+async def test_multi_merchant_discovery_and_reviews(client: AsyncClient):
+    """Multi-merchant discovery filters (khan/category/q) + verified reviews & merchant owner reply."""
+    owner_h = await _login(client, "owner", "Owner@2026!")
+    async with AsyncSessionLocal() as db_session:
+        shop = (await db_session.execute(select(Shop).where(Shop.slug == "chan-cafe"))).scalar_one()
+
+    # Discovery filters
+    sf = await client.get("/api/v1/public/storefront?khan=Daun+Penh&category=Drinks")
+    assert sf.status_code == 200, sf.text
+    d = sf.json()["data"]
+    assert len(d["shops"]) >= 1
+    assert "Daun Penh" in d["filters"]["khans"]
+    assert all(t["category"] == "Drinks" for t in d["trending"])
+
+    # Create review & owner reply
+    r = await client.post("/api/v1/reviews", json={
+        "shop_id": str(shop.id), "buyer_ref": "buyer:rev1", "buyer_name": "Vanna", "rating": 5, "comment": "Super fast delivery!",
+    })
+    assert r.status_code == 201, r.text
+    rev_id = r.json()["data"]["id"]
+
+    rep = await client.post(f"/api/v1/reviews/{rev_id}/reply", headers=owner_h, json={"reply_text": "Thank you for visiting Chan Cafe!"})
+    assert rep.status_code == 200, rep.text
+
+    lst = await client.get(f"/api/v1/reviews?shop_id={shop.id}")
+    assert lst.status_code == 200
+    assert lst.json()["data"]["review_count"] >= 1
+    assert lst.json()["data"]["rating_avg"] >= 4.0

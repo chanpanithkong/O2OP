@@ -18,6 +18,7 @@ from app.models.loyalty import Voucher
 from app.models.merchant import DiningTable, Merchant, MerchantDecision, Outlet, QrLink, ReceiverProfile, Shop
 from app.models.money import Terminal
 from app.models.orders import Station
+from app.models.reviews import ShopReview
 from app.models.settlement import JournalLine
 from app.services import clock, stock, vault
 
@@ -240,6 +241,14 @@ async def seed_demo_shop(db: AsyncSession, users: dict[str, User]) -> None:
             shop_id=shop.id, outlet_id=pp.id, entry_no="JE-2026-0001", entry_date=now,
             account_code="4000", account_name="Food & Beverage Sales", debit=Decimal("0"), credit=Decimal("120000"),
             currency="KHR", source_type="OPENING", source_ref="seed:opening", description="Opening revenue seed",
+        ),
+        ShopReview(
+            shop_id=shop.id, buyer_ref="buyer:loyal1", buyer_name="Sokha M.", rating=5,
+            comment="Fast table QR ordering and delicious palm sugar cake!", verified_purchase=True,
+        ),
+        ShopReview(
+            shop_id=shop.id, buyer_ref="buyer:guest2", buyer_name="Dara P.", rating=4,
+            comment="Great iced latte and smooth KHQR payment.", verified_purchase=True,
         ),
     ])
     await db.flush()

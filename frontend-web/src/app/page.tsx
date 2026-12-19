@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Flame, MapPin, Moon, Phone, Mail, Store, Sun, Tag, Truck, User } from "lucide-react";
+import { ArrowRight, CheckCircle2, Flame, MapPin, Moon, Phone, Mail, Search, Star, Store, Sun, Tag, Truck, User } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { DashboardSkeleton } from "@/components/skeletons";
@@ -10,11 +10,14 @@ import { apiFetch } from "@/lib/api";
 
 interface StorefrontData {
   operator: { name_en: string; name_km: string; phone: string; email: string; address: string; exchange_rate_khr: number };
+  filters?: { khans: string[]; categories: string[] };
   shops: {
     id: string;
     slug: string;
     name_en: string;
     name_km: string;
+    rating_avg?: number;
+    review_count?: number;
     outlets: { id: string; code: string; name_en: string; name_km: string; khan: string; modes: string[]; currency: string; zones: { code: string; name_en: string; fee: string; currency: string }[] }[];
   }[];
   trending: {
@@ -51,6 +54,58 @@ export default function PublicStorefrontHome() {
   const [estMsg, setEstMsg] = useState("");
   const [vCode, setVCode] = useState("WELCOME2000");
   const [vMsg, setVMsg] = useState("");
+  const [q, setQ] = useState("");
+  const [selKhan, setSelKhan] = useState("");
+  const [selCat, setSelCat] = useState("");
+
+  // Reviews modal
+  const [revShop, setRevShop] = useState<{ id: string; name: string } | null>(null);
+  const [revList, setRevList] = useState<{ id: string; buyer_name: string; rating: number; comment: string; verified_purchase: boolean; reply_text?: string | null }[]>([]);
+  const [newRating, setNewRating] = useState(5);
+  const [newName, setNewName] = useState("");
+  const [newComment, setNewComment] = useState("");
+  const [revMsg, setRevMsg] = useState("");
+
+  const loadStorefront = (query = q, khan = selKhan, cat = selCat) => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (khan) params.set("khan", khan);
+    if (cat) params.set("category", cat);
+    const qs = params.toString();
+    apiFetch<StorefrontData>(`/public/storefront${qs ? `?${qs}` : ""}`)
+      .then(setData)
+      .catch((e) => setErr(e instanceof Error ? e.message : "Failed to load storefront"));
+  };
+
+  const openReviews = async (shopId: string, shopName: string) => {
+    setRevShop({ id: shopId, name: shopName });
+    setRevMsg("");
+    try {
+      const res = await apiFetch<{ reviews: typeof revList }>(`/reviews?shop_id=${shopId}`);
+      setRevList(res.reviews);
+    } catch {
+      setRevList([]);
+    }
+  };
+
+  const submitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!revShop) return;
+    setRevMsg("");
+    try {
+      await apiFetch("/reviews", {
+        method: "POST",
+        body: JSON.stringify({ shop_id: revShop.id, buyer_name: newName || "Customer", rating: newRating, comment: newComment }),
+      });
+      setNewName("");
+      setNewComment("");
+      setRevMsg(tr("Review submitted"));
+      await openReviews(revShop.id, revShop.name);
+      loadStorefront();
+    } catch (e) {
+      setRevMsg(e instanceof Error ? e.message : tr("Could not submit review"));
+    }
+  };
 
   const checkDelivery = async () => {
     const outletId = data?.shops?.[0]?.outlets?.[0]?.id;
@@ -90,9 +145,8 @@ export default function PublicStorefrontHome() {
   };
 
   useEffect(() => {
-    apiFetch<StorefrontData>("/public/storefront")
-      .then(setData)
-      .catch((e) => setErr(e instanceof Error ? e.message : "Failed to load storefront"));
+    loadStorefront("", "", "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -142,6 +196,37 @@ export default function PublicStorefrontHome() {
                 <p className="text-sm text-muted-foreground khmer-safe">
                   {tr("Browse live menus, check delivery zone fees, apply vouchers, and pay with verified KHQR or at the counter.")}
                 </p>
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <div className="relative flex-1 min-w-52">
+                    <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
+                    <input
+                      value={q}
+                      onChange={(e) => { setQ(e.target.value); loadStorefront(e.target.value, selKhan, selCat); }}
+                      placeholder={tr("Search shops, khans, or menu items...")}
+                      className="h-9 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-xs"
+                    />
+                  </div>
+                  {(data.filters?.khans ?? []).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => { const next = selKhan === k ? "" : k; setSelKhan(next); loadStorefront(q, next, selCat); }}
+                      className={`h-9 rounded-full border px-3 text-xs font-medium whitespace-nowrap ${selKhan === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {k}
+                    </button>
+                  ))}
+                  {(data.filters?.categories ?? []).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => { const next = selCat === c ? "" : c; setSelCat(next); loadStorefront(q, selKhan, next); }}
+                      className={`h-9 rounded-full border px-3 text-xs font-medium whitespace-nowrap ${selCat === c ? "border-primary bg-accent text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
 
@@ -229,7 +314,16 @@ export default function PublicStorefrontHome() {
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <h3 className="text-base font-semibold khmer-safe">{lang === "km" && s.name_km ? s.name_km : s.name_en}</h3>
-                        <p className="text-xs text-muted-foreground font-mono">/s/{s.slug}</p>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <span className="font-mono">/s/{s.slug}</span>
+                          <button
+                            type="button"
+                            onClick={() => openReviews(s.id, lang === "km" && s.name_km ? s.name_km : s.name_en)}
+                            className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 font-medium text-warning hover:opacity-80"
+                          >
+                            <Star className="size-3 fill-current" /> {s.rating_avg ? s.rating_avg.toFixed(1) : "5.0"} ({s.review_count ?? 0})
+                          </button>
+                        </div>
                       </div>
                       <Link
                         href={`/s/${s.slug}`}
@@ -299,6 +393,49 @@ export default function PublicStorefrontHome() {
           </div>
         </div>
       </footer>
+
+      {revShop && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-5 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold khmer-safe">{tr("Customer Reviews")} · {revShop.name}</h3>
+              <button type="button" onClick={() => setRevShop(null)} className="text-xs text-muted-foreground hover:text-foreground">{tr("Close (Esc)")}</button>
+            </div>
+            <div className="space-y-2.5">
+              {revList.map((r) => (
+                <div key={r.id} className="rounded-xl border border-border bg-muted/30 p-3 space-y-1 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold flex items-center gap-1.5">
+                      {r.buyer_name}
+                      {r.verified_purchase && <span className="inline-flex items-center gap-0.5 text-[10px] text-success"><CheckCircle2 className="size-3" /> {tr("Verified")}</span>}
+                    </span>
+                    <span className="font-mono font-bold text-warning">{"★".repeat(r.rating)}</span>
+                  </div>
+                  <p className="text-foreground">{r.comment}</p>
+                  {r.reply_text && <p className="rounded-lg bg-card p-2 text-[11px] text-muted-foreground"><b>{tr("Shop Reply")}:</b> {r.reply_text}</p>}
+                </div>
+              ))}
+              {revList.length === 0 && <p className="text-xs text-muted-foreground">{tr("No reviews yet")}</p>}
+            </div>
+            <form onSubmit={submitReview} className="space-y-2.5 border-t border-border pt-3">
+              <p className="text-xs font-semibold">{tr("Write a Review")}</p>
+              <div className="flex items-center gap-2">
+                <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={tr("Your name")} className="h-8 flex-1 rounded-lg border border-border bg-background px-2.5 text-xs" />
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button key={n} type="button" onClick={() => setNewRating(n)} className={`text-sm ${n <= newRating ? "text-warning" : "text-muted-foreground"}`}>★</button>
+                  ))}
+                </div>
+              </div>
+              <input required value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder={tr("Share your experience...")} className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs" />
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-success">{revMsg}</span>
+                <button type="submit" className="h-8 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground">{tr("Submit Review")}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

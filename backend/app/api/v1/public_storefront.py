@@ -1,6 +1,7 @@
 """Zero-PII database-driven public storefront aggregation for frontend-web (GET /api/v1/public/storefront)."""
 from decimal import Decimal
-from fastapi import APIRouter, Depends
+from typing import Optional
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +12,7 @@ from app.models.delivery import DeliveryZone
 from app.models.loyalty import Voucher
 from app.models.merchant import Outlet, Shop
 from app.models.orders import Order, OrderLine
+from app.models.reviews import ShopReview
 from app.schemas.common import ok
 from app.services import clock
 from app.services.pricing import show
@@ -19,7 +21,12 @@ router = APIRouter(prefix="/public", tags=["Public Storefront"])
 
 
 @router.get("/storefront")
-async def public_storefront(db: AsyncSession = Depends(get_db)):
+async def public_storefront(
+    q: Optional[str] = Query(default=None),
+    khan: Optional[str] = Query(default=None),
+    category: Optional[str] = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+):
     """Aggregate live published shops, branches, trending products, active vouchers, and operator contact (zero PII)."""
     now = clock.now()
     shops = (await db.execute(select(Shop).where(Shop.publication == "PUBLISHED").order_by(Shop.name_en))).scalars().all()
@@ -82,7 +89,45 @@ async def public_storefront(db: AsyncSession = Depends(get_db)):
         select(Voucher).where(Voucher.shop_id.in_(shop_ids), Voucher.active == True, Voucher.ends_at >= now).limit(10)  # noqa: E712
     )).scalars().all() if shop_ids else []
 
+    rev_stats = (
+        await db.execute(select(ShopReview.shop_id, func.avg(ShopReview.rating), func.count(ShopReview.id)).group_by(ShopReview.shop_id))
+    ).all() if shop_ids else []
+    rating_map = {str(r[0]): (round(float(r[1]), 1), int(r[2])) for r in rev_stats}
+
+    all_khans = sorted({o.khan for o in outlets if o.khan})
+    all_categories = sorted({p.category for p in products if p.category})
+    ql = (q or "").strip().lower()
+    kl = (khan or "").strip().lower()
+    cl = (category or "").strip().lower()
+
+    if cl:
+        trending = [t for t in trending if t["category"].lower() == cl]
+    if ql:
+        trending = [t for t in trending if ql in t["title_en"].lower() or ql in t["title_km"].lower() or ql in t["shop_name_en"].lower()]
+
     sys_setting = (await db.execute(select(SystemSetting).limit(1))).scalar_one_or_none()
+    shop_items = []
+    for s in shops:
+        s_outlets = [o for o in outlets if o.shop_id == s.id]
+        if kl and not any((o.khan or "").lower() == kl for o in s_outlets):
+            continue
+        if ql and ql not in s.name_en.lower() and ql not in s.name_km.lower() and not any(ql in (o.khan or "").lower() or ql in o.name_en.lower() for o in s_outlets):
+            continue
+        r_avg, r_cnt = rating_map.get(str(s.id), (0.0, 0))
+        shop_items.append({
+            "id": str(s.id), "slug": s.slug, "name_en": s.name_en, "name_km": s.name_km,
+            "telegram_ref": s.telegram_ref, "theme": s.theme,
+            "rating_avg": r_avg, "review_count": r_cnt,
+            "outlets": [
+                {
+                    "id": str(o.id), "code": o.code, "name_en": o.name_en, "name_km": o.name_km,
+                    "province": o.province, "khan": o.khan, "sangkat": o.sangkat,
+                    "modes": o.modes, "currency": o.currency, "zones": zones_by_outlet.get(str(o.id), []),
+                }
+                for o in s_outlets
+            ],
+        })
+
     return ok({
         "operator": {
             "name_en": sys_setting.org_name_en if sys_setting else "KampuShop O2O",
@@ -92,21 +137,8 @@ async def public_storefront(db: AsyncSession = Depends(get_db)):
             "address": sys_setting.address if sys_setting else "Phnom Penh, Cambodia",
             "exchange_rate_khr": float(sys_setting.exchange_rate_khr) if sys_setting else 4050.0,
         },
-        "shops": [
-            {
-                "id": str(s.id), "slug": s.slug, "name_en": s.name_en, "name_km": s.name_km,
-                "telegram_ref": s.telegram_ref, "theme": s.theme,
-                "outlets": [
-                    {
-                        "id": str(o.id), "code": o.code, "name_en": o.name_en, "name_km": o.name_km,
-                        "province": o.province, "khan": o.khan, "sangkat": o.sangkat,
-                        "modes": o.modes, "currency": o.currency, "zones": zones_by_outlet.get(str(o.id), []),
-                    }
-                    for o in outlets if o.shop_id == s.id
-                ],
-            }
-            for s in shops
-        ],
+        "filters": {"khans": all_khans, "categories": all_categories},
+        "shops": shop_items,
         "trending": trending[:8],
         "offers": [
             {
