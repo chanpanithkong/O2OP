@@ -1,0 +1,66 @@
+# Production overlay: run with
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Prerequisites:
+#   1. Run ./deploy/generate-prod-env.sh to generate strong secrets in .env
+#   2. Point DNS A records for shop.<domain> and admin.<domain> to your VPS IP
+#   3. Run ./deploy/init-letsencrypt.sh shop.<domain> admin.<domain> ops@<domain>
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    logging: *default-logging
+
+  redis:
+    logging: *default-logging
+
+  minio:
+    logging: *default-logging
+
+  backend:
+    command: gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w ${BACKEND_WORKERS:-2} -b 0.0.0.0:8000 --access-logfile - --error-logfile -
+    environment:
+      ENVIRONMENT: production
+    logging: *default-logging
+
+  worker:
+    environment:
+      ENVIRONMENT: production
+    logging: *default-logging
+
+  pg_backup:
+    logging: *default-logging
+
+  frontend_web:
+    logging: *default-logging
+
+  frontend_admin:
+    logging: *default-logging
+
+  nginx:
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes: !override
+      - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - certbot_www:/var/www/certbot:ro
+      - certbot_conf:/etc/letsencrypt:ro
+    logging: *default-logging
+
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    volumes:
+      - certbot_www:/var/www/certbot
+      - certbot_conf:/etc/letsencrypt
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'"
+    logging: *default-logging
+
+volumes:
+  certbot_www:
+  certbot_conf:
