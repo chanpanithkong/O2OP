@@ -18,6 +18,7 @@ from app.models.loyalty import Voucher
 from app.models.merchant import DiningTable, Merchant, MerchantDecision, Outlet, QrLink, ReceiverProfile, Shop
 from app.models.money import Terminal
 from app.models.orders import Station
+from app.models.promotions import ComboBundle
 from app.models.reviews import ShopReview
 from app.models.settlement import JournalLine
 from app.services import clock, stock, vault
@@ -249,6 +250,16 @@ async def seed_demo_shop(db: AsyncSession, users: dict[str, User]) -> None:
         ShopReview(
             shop_id=shop.id, buyer_ref="buyer:guest2", buyer_name="Dara P.", rating=4,
             comment="Great iced latte and smooth KHQR payment.", verified_purchase=True,
+        ),
+        ComboBundle(
+            shop_id=shop.id, code="MORNING-COMBO", title_en="Iced Latte + Palm Sugar Cake Combo",
+            title_km="ឈុតឡាតេទឹកកក + នំស្ករត្នោត", items_summary="1x Iced Latte (M) + 1x Palm Sugar Cake",
+            bundle_price=Decimal("10000"), regular_price=Decimal("12000"), currency="KHR", start_hour=6, end_hour=24, active=True,
+        ),
+        ComboBundle(
+            shop_id=shop.id, code="HAPPY-HOUR", title_en="Afternoon Coffee Happy Hour",
+            title_km="ម៉ោងពិសេសកាហ្វេពេលរសៀល", items_summary="1x Iced Black Coffee (M)",
+            bundle_price=Decimal("5000"), regular_price=Decimal("6000"), currency="KHR", start_hour=14, end_hour=17, active=True,
         ),
     ])
     await db.flush()

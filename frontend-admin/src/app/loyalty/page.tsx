@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Gift, Plus, Ticket } from "lucide-react";
+import { Clock, Gift, Plus, Sparkles, Ticket } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { Empty, ErrorNote, useData } from "@/components/kso";
 import { Badge, Button, Card, Input, Modal, PageHeader, Section, Select } from "@/components/ui";
@@ -33,13 +33,38 @@ interface VoucherRow {
   active: boolean;
 }
 
+interface BundleRow {
+  id: string;
+  code: string;
+  title_en: string;
+  title_km: string;
+  items_summary: string;
+  bundle_price: string;
+  regular_price: string;
+  savings: string;
+  currency: string;
+  start_hour: number;
+  end_hour: number;
+  active: boolean;
+  active_now: boolean;
+}
+
 export default function LoyaltyPage() {
   const { tr, can, branches } = useAuth();
   const wallets = useData<WalletRow[]>("/wallets", 30000);
   const vouchers = useData<VoucherRow[]>("/vouchers", 30000);
+  const bundles = useData<BundleRow[]>("/promotions/bundles", 30000);
 
   const [msg, setMsg] = useState("");
   const [vOpen, setVOpen] = useState(false);
+  const [bOpen, setBOpen] = useState(false);
+  const [bCode, setBCode] = useState("COMBO-10K");
+  const [bTitleEn, setBTitleEn] = useState("Latte + Cake Combo");
+  const [bItems, setBItems] = useState("1x Iced Latte + 1x Palm Sugar Cake");
+  const [bPrice, setBPrice] = useState("10000");
+  const [bReg, setBReg] = useState("12000");
+  const [bStart, setBStart] = useState("6");
+  const [bEnd, setBEnd] = useState("24");
   const [code, setCode] = useState("SAVE3000");
   const [titleEn, setTitleEn] = useState("KHR 3,000 Off");
   const [titleKm, setTitleKm] = useState("បញ្ចុះតម្លៃ ៣,០០០ រៀល");
@@ -79,6 +104,35 @@ export default function LoyaltyPage() {
     }
   };
 
+  const createBundle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shopId) return;
+    setMsg("");
+    try {
+      await apiFetch("/promotions/bundles", {
+        method: "POST",
+        body: JSON.stringify({
+          shop_id: shopId, code: bCode, title_en: bTitleEn, items_summary: bItems,
+          bundle_price: bPrice, regular_price: bReg, start_hour: Number(bStart), end_hour: Number(bEnd),
+        }),
+      });
+      setBOpen(false);
+      setMsg(tr("Bundle deal created"));
+      await bundles.reload();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : tr("Action failed"));
+    }
+  };
+
+  const toggleBundle = async (id: string) => {
+    try {
+      await apiFetch(`/promotions/bundles/${id}/toggle`, { method: "PATCH" });
+      await bundles.reload();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : tr("Action failed"));
+    }
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -86,13 +140,18 @@ export default function LoyaltyPage() {
         subtitle={tr("Merchant-scoped buyer point wallets, guest receipt claims, and promotional vouchers")}
         action={
           can("loyalty", "create") && (
-            <Button className="h-9" onClick={() => setVOpen(true)}>
-              <Plus className="size-4" /> {tr("New Voucher")}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" className="h-9" onClick={() => setBOpen(true)}>
+                <Sparkles className="size-4" /> {tr("New Bundle Deal")}
+              </Button>
+              <Button className="h-9" onClick={() => setVOpen(true)}>
+                <Plus className="size-4" /> {tr("New Voucher")}
+              </Button>
+            </div>
           )
         }
       />
-      <ErrorNote>{wallets.error || vouchers.error}</ErrorNote>
+      <ErrorNote>{wallets.error || vouchers.error || bundles.error}</ErrorNote>
       {msg && <Card className="p-3 text-sm">{msg}</Card>}
 
       <Section title={tr("Promotional Vouchers")} flush>
@@ -126,6 +185,50 @@ export default function LoyaltyPage() {
             </tbody>
           </table>
           {(vouchers.data ?? []).length === 0 && <Empty />}
+        </div>
+      </Section>
+
+      <Section title={tr("Scheduled Bundles & Happy Hour")} flush>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2.5">{tr("Code")}</th>
+                <th className="px-4 py-2.5">{tr("Title")}</th>
+                <th className="px-4 py-2.5">{tr("Window")}</th>
+                <th className="px-4 py-2.5 text-right">{tr("Bundle Price")}</th>
+                <th className="px-4 py-2.5 text-right">{tr("Savings")}</th>
+                <th className="px-4 py-2.5">{tr("Status")}</th>
+                <th className="px-4 py-2.5 text-right">{tr("Actions")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {(bundles.data ?? []).map((b) => (
+                <tr key={b.id}>
+                  <td className="px-4 py-2.5 font-mono font-semibold">{b.code}</td>
+                  <td className="px-4 py-2.5 khmer-safe">
+                    <span className="font-medium">{b.title_en}</span>
+                    {b.items_summary && <span className="block text-xs text-muted-foreground">{b.items_summary}</span>}
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap">
+                    <Clock className="mr-1 inline size-3.5 text-muted-foreground" />
+                    {String(b.start_hour).padStart(2, "0")}:00–{String(b.end_hour).padStart(2, "0")}:00
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold">{b.bundle_price} {b.currency}</td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums text-success">-{b.savings}</td>
+                  <td className="px-4 py-2.5"><Badge tone={b.active ? "success" : "warning"}>{b.active ? "ACTIVE" : "PAUSED"}</Badge></td>
+                  <td className="px-4 py-2.5 text-right">
+                    {can("loyalty", "update") && (
+                      <Button variant="secondary" className="h-7 text-xs" onClick={() => toggleBundle(b.id)}>
+                        {b.active ? tr("Pause") : tr("Activate")}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(bundles.data ?? []).length === 0 && <Empty />}
         </div>
       </Section>
 
@@ -196,6 +299,49 @@ export default function LoyaltyPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setVOpen(false)}>{tr("Cancel")}</Button>
+            <Button type="submit">{tr("Save")}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={bOpen} onClose={() => setBOpen(false)} title={tr("New Bundle Deal")}>
+        <form onSubmit={createBundle} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-medium text-muted-foreground">
+              {tr("Code")}
+              <Input required value={bCode} onChange={(e) => setBCode(e.target.value)} />
+            </label>
+            <label className="text-xs font-medium text-muted-foreground">
+              {tr("Title (EN)")}
+              <Input required value={bTitleEn} onChange={(e) => setBTitleEn(e.target.value)} />
+            </label>
+          </div>
+          <label className="block text-xs font-medium text-muted-foreground">
+            {tr("Included Items")}
+            <Input value={bItems} onChange={(e) => setBItems(e.target.value)} />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-medium text-muted-foreground">
+              {tr("Bundle Price")}
+              <Input type="number" required value={bPrice} onChange={(e) => setBPrice(e.target.value)} />
+            </label>
+            <label className="text-xs font-medium text-muted-foreground">
+              {tr("Regular Price")}
+              <Input type="number" required value={bReg} onChange={(e) => setBReg(e.target.value)} />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-medium text-muted-foreground">
+              {tr("Start Hour (0-23)")}
+              <Input type="number" min={0} max={23} required value={bStart} onChange={(e) => setBStart(e.target.value)} />
+            </label>
+            <label className="text-xs font-medium text-muted-foreground">
+              {tr("End Hour (1-24)")}
+              <Input type="number" min={1} max={24} required value={bEnd} onChange={(e) => setBEnd(e.target.value)} />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setBOpen(false)}>{tr("Cancel")}</Button>
             <Button type="submit">{tr("Save")}</Button>
           </div>
         </form>

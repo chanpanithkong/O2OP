@@ -42,6 +42,21 @@ interface StorefrontData {
     min_order_amount: string;
     remaining_uses: number;
   }[];
+  bundles?: {
+    id: string;
+    code: string;
+    shop_slug: string;
+    title_en: string;
+    title_km: string;
+    items_summary: string;
+    bundle_price: string;
+    regular_price: string;
+    savings: string;
+    currency: string;
+    start_hour: number;
+    end_hour: number;
+    active_now: boolean;
+  }[];
 }
 
 export default function PublicStorefrontHome() {
@@ -229,6 +244,40 @@ export default function PublicStorefrontHome() {
                 </div>
               </div>
             </section>
+
+            {(data.bundles?.length ?? 0) > 0 && (
+              <section className="space-y-3">
+                <h2 className="flex items-center gap-2 text-base font-semibold khmer-safe">
+                  <Flame className="size-4 text-primary" /> {tr("Combo Bundles & Happy Hour")}
+                </h2>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {data.bundles!.map((b) => (
+                    <Link
+                      key={b.id}
+                      href={b.shop_slug ? `/s/${b.shop_slug}` : "/"}
+                      className="rounded-xl border border-border bg-card p-4 flex items-center justify-between gap-3 hover:border-primary/50"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-md bg-success-soft px-2 py-0.5 font-mono text-[11px] font-bold text-success">
+                            {tr("Save")} {b.savings} {b.currency}
+                          </span>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {String(b.start_hour).padStart(2, "0")}:00–{String(b.end_hour).padStart(2, "0")}:00
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold khmer-safe">{lang === "km" && b.title_km ? b.title_km : b.title_en}</p>
+                        {b.items_summary && <p className="text-xs text-muted-foreground">{b.items_summary}</p>}
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-mono text-sm font-bold text-primary tabular-nums">{b.bundle_price} {b.currency}</p>
+                        <p className="font-mono text-[11px] text-muted-foreground line-through tabular-nums">{b.regular_price}</p>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {data.offers.length > 0 && (
               <section className="space-y-3">

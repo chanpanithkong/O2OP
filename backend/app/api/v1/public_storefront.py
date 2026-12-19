@@ -12,7 +12,9 @@ from app.models.delivery import DeliveryZone
 from app.models.loyalty import Voucher
 from app.models.merchant import Outlet, Shop
 from app.models.orders import Order, OrderLine
+from app.models.promotions import ComboBundle
 from app.models.reviews import ShopReview
+from app.api.v1.promotions import is_bundle_active_now
 from app.schemas.common import ok
 from app.services import clock
 from app.services.pricing import show
@@ -89,6 +91,10 @@ async def public_storefront(
         select(Voucher).where(Voucher.shop_id.in_(shop_ids), Voucher.active == True, Voucher.ends_at >= now).limit(10)  # noqa: E712
     )).scalars().all() if shop_ids else []
 
+    bundles = (await db.execute(
+        select(ComboBundle).where(ComboBundle.shop_id.in_(shop_ids), ComboBundle.active == True).limit(10)  # noqa: E712
+    )).scalars().all() if shop_ids else []
+
     rev_stats = (
         await db.execute(select(ShopReview.shop_id, func.avg(ShopReview.rating), func.count(ShopReview.id)).group_by(ShopReview.shop_id))
     ).all() if shop_ids else []
@@ -148,5 +154,16 @@ async def public_storefront(
                 "exclude_delivery": v.exclude_delivery, "remaining_uses": max(0, v.max_uses - v.used_count - v.held_count),
             }
             for v in vouchers
+        ],
+        "bundles": [
+            {
+                "id": str(b.id), "code": b.code, "shop_slug": shop_by_id[str(b.shop_id)].slug if str(b.shop_id) in shop_by_id else "",
+                "title_en": b.title_en, "title_km": b.title_km, "items_summary": b.items_summary,
+                "bundle_price": show(b.bundle_price, b.currency), "regular_price": show(b.regular_price, b.currency),
+                "savings": show(max(Decimal(0), b.regular_price - b.bundle_price), b.currency),
+                "currency": b.currency, "start_hour": b.start_hour, "end_hour": b.end_hour,
+                "active_now": is_bundle_active_now(b),
+            }
+            for b in bundles
         ],
     })

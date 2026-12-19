@@ -18,7 +18,7 @@ from app.models.auth import (
 
 from sqlalchemy import event as _event  # noqa: E402
 
-from app.models import b2b, catalog, delivery, identity, loyalty, merchant, money, orders, reporting, reviews, selling, settlement, stock, telegram  # noqa: E402,F401
+from app.models import b2b, catalog, delivery, identity, loyalty, merchant, money, orders, promotions, reporting, reviews, selling, settlement, stock, telegram  # noqa: E402,F401
 
 
 def _append_only(mapper, connection, target):

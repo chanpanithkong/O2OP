@@ -463,3 +463,27 @@ async def test_multi_merchant_discovery_and_reviews(client: AsyncClient):
     assert lst.status_code == 200
     assert lst.json()["data"]["review_count"] >= 1
     assert lst.json()["data"]["rating_avg"] >= 4.0
+
+
+@pytest.mark.asyncio
+async def test_scheduled_promotions_and_bundles(client: AsyncClient):
+    """Scheduled promotions & combo bundle deals: create, toggle, and public storefront exposure."""
+    owner_h = await _login(client, "owner", "Owner@2026!")
+    async with AsyncSessionLocal() as db_session:
+        shop = (await db_session.execute(select(Shop).where(Shop.slug == "chan-cafe"))).scalar_one()
+
+    r = await client.post("/api/v1/promotions/bundles", headers=owner_h, json={
+        "shop_id": str(shop.id), "code": "LUNCH-SET", "title_en": "Lok Lak + Water Set",
+        "items_summary": "1x Beef Lok Lak + 1x Water", "bundle_price": "18000", "regular_price": "19500",
+        "start_hour": 11, "end_hour": 14,
+    })
+    assert r.status_code == 201, r.text
+    bid = r.json()["data"]["id"]
+    assert r.json()["data"]["savings"] == "1500"
+
+    sf = await client.get("/api/v1/public/storefront")
+    assert sf.status_code == 200
+    assert any(b["code"] == "LUNCH-SET" for b in sf.json()["data"]["bundles"])
+
+    tg = await client.patch(f"/api/v1/promotions/bundles/{bid}/toggle", headers=owner_h)
+    assert tg.status_code == 200 and tg.json()["data"]["active"] is False
