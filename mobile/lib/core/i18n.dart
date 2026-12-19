@@ -1,0 +1,70 @@
+enum AppLang { en, km, zh }
+
+class AppI18n {
+  static const Map<AppLang, Map<String, String>> _strings = {
+    AppLang.en: {
+      'discover': 'Discover',
+      'scan_qr': 'Table QR',
+      'account': 'Account',
+      'rider': 'Rider',
+      'shops': 'Featured Shops',
+      'bundles': 'Combo Bundles',
+      'search_shops': 'Search shops or khans...',
+      'open_menu': 'Browse Menu',
+      'qr_title': 'Table & Shop QR Entry',
+      'qr_hint': 'Enter or scan QR token (e.g. from table sticker)',
+      'resolve_qr': 'Open Shop / Table',
+      'phone_login': 'Sign in with Cambodian Phone OTP',
+      'send_otp': 'Send OTP',
+      'verify_otp': 'Verify & Sign In',
+      'rider_login': 'Rider / Staff Sign In',
+      'dispatches': 'Assigned Dispatches',
+      'confirm_handoff': 'Confirm Handoff',
+      'logout': 'Sign Out',
+    },
+    AppLang.km: {
+      'discover': 'រុករក',
+      'scan_qr': 'ស្កេន QR តុ',
+      'account': 'គណនី',
+      'rider': 'អ្នកដឹកជញ្ជូន',
+      'shops': 'ហាងពេញនិយម',
+      'bundles': 'ឈុតពិសេស',
+      'search_shops': 'ស្វែងរកហាង ឬខណ្ឌ...',
+      'open_menu': 'មើលម៉ឺនុយ',
+      'qr_title': 'ចូលតាម QR តុ ឬហាង',
+      'qr_hint': 'បញ្ចូល ឬស្កេនកូដ QR ពីលើតុ',
+      'resolve_qr': 'បើកហាង / តុ',
+      'phone_login': 'ចូលដោយលេខទូរស័ព្ទកម្ពុជា OTP',
+      'send_otp': 'ផ្ញើលេខកូដ OTP',
+      'verify_otp': 'ផ្ទៀងផ្ទាត់ និងចូល',
+      'rider_login': 'ចូលសម្រាប់អ្នកដឹកជញ្ជូន / បុគ្គលិក',
+      'dispatches': 'ការដឹកជញ្ជូនដែលបានចាត់តាំង',
+      'confirm_handoff': 'បញ្ជាក់ការប្រគល់ទំនិញ',
+      'logout': 'ចាកចេញ',
+    },
+    AppLang.zh: {
+      'discover': '发现',
+      'scan_qr': '桌台扫码',
+      'account': '我的',
+      'rider': '骑手',
+      'shops': '精选商户',
+      'bundles': '超值套餐',
+      'search_shops': '搜索商户或行政区...',
+      'open_menu': '查看菜单',
+      'qr_title': '桌台与门店二维码入口',
+      'qr_hint': '输入或扫描桌台二维码令牌',
+      'resolve_qr': '打开门店 / 桌台',
+      'phone_login': '柬埔寨手机号 OTP 登录',
+      'send_otp': '发送验证码',
+      'verify_otp': '验证并登录',
+      'rider_login': '骑手 / 员工登录',
+      'dispatches': '已分配配送单',
+      'confirm_handoff': '确认交付',
+      'logout': '退出登录',
+    },
+  };
+
+  static String t(AppLang lang, String key) {
+    return _strings[lang]?[key] ?? _strings[AppLang.en]?[key] ?? key;
+  }
+}
