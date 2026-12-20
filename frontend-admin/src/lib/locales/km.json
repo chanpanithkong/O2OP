@@ -964,5 +964,6 @@
   "Create bot in @BotFather (/newbot) and set TELEGRAM_BOT_TOKEN in .env": "បង្កើត Bot ក្នុង @BotFather (/newbot) រួចកំណត់ TELEGRAM_BOT_TOKEN ក្នុង .env",
   "Run /newapp in @BotFather pointing to your HTTPS storefront URL": "ដំណើរការ /newapp ក្នុង @BotFather ដោយភ្ជាប់ទៅកាន់អាសយដ្ឋាន HTTPS ហាងរបស់អ្នក",
   "Click Register Live Webhook & Mini App above to bind /api/v1/webhooks/telegram": "ចុច ចុះឈ្មោះ Webhook និង Mini App ផ្ទាល់ ខាងលើដើម្បីភ្ជាប់ /api/v1/webhooks/telegram",
-  "Send /start TG-<token> in any staff group to auto-verify group alerts": "ផ្ញើ /start TG-<token> ក្នុងក្រុមបុគ្គលិកដើម្បីផ្ទៀងផ្ទាត់ការជូនដំណឹងដោយស្វ័យប្រវត្តិ"
+  "Send /start TG-<token> in any staff group to auto-verify group alerts": "ផ្ញើ /start TG-<token> ក្នុងក្រុមបុគ្គលិកដើម្បីផ្ទៀងផ្ទាត់ការជូនដំណឹងដោយស្វ័យប្រវត្តិ",
+  "https://shop.yourdomain.com": "https://shop.yourdomain.com"
 }

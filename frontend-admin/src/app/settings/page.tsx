@@ -141,7 +141,7 @@ export default function SettingsPage() {
           </Card>
           <Card className="p-5">
             <h2 className="mb-3 text-sm font-semibold">{tr("Localisation & Currency")}</h2>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-4">
               <label className="text-xs font-medium text-muted-foreground">
                 {tr("Default Language")}
                 <Select disabled={!editable} value={s.default_lang} onChange={(e) => setS({ ...s, default_lang: e.target.value as "en" | "km" | "zh" })}>

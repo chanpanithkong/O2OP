@@ -29,7 +29,9 @@ interface BotStatus {
 
 export default function TelegramPage() {
   const { tr, can, branches, activeBranchId } = useAuth();
-  const bindings = useData<BindingRow[]>("/telegram/bindings", 20000);
+  const canViewBindings = can("telegram", "view");
+  const canCreateBindings = can("telegram", "create");
+  const bindings = useData<BindingRow[]>(canViewBindings ? "/telegram/bindings" : null, 20000);
   const botStatus = useData<BotStatus>("/telegram/bot/status", 60000);
 
   const [msg, setMsg] = useState("");
@@ -142,12 +144,13 @@ export default function TelegramPage() {
               <Input
                 value={publicHttpsUrl}
                 onChange={(e) => setPublicHttpsUrl(e.target.value)}
-                placeholder="https://shop.yourdomain.com"
+                placeholder={tr("https://shop.yourdomain.com")}
+                disabled={!canCreateBindings}
               />
             </label>
             <label className="text-xs font-medium text-muted-foreground">
               {tr("Mini App Menu Button")}
-              <Input value={menuBtnText} onChange={(e) => setMenuBtnText(e.target.value)} />
+              <Input value={menuBtnText} onChange={(e) => setMenuBtnText(e.target.value)} disabled={!canCreateBindings} />
             </label>
           </div>
 

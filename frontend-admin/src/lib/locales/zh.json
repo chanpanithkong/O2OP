@@ -596,5 +596,6 @@
   "Create bot in @BotFather (/newbot) and set TELEGRAM_BOT_TOKEN in .env": "在 @BotFather 中执行 /newbot 创建机器人，并在 .env 中配置 TELEGRAM_BOT_TOKEN",
   "Run /newapp in @BotFather pointing to your HTTPS storefront URL": "在 @BotFather 中执行 /newapp 并指向您的公开商城 HTTPS 地址",
   "Click Register Live Webhook & Mini App above to bind /api/v1/webhooks/telegram": "点击上方“注册在线 Webhook 与小程序”以绑定 /api/v1/webhooks/telegram",
-  "Send /start TG-<token> in any staff group to auto-verify group alerts": "在门店员工群发送 /start TG-<token> 即可自动验证并绑定群通知"
+  "Send /start TG-<token> in any staff group to auto-verify group alerts": "在门店员工群发送 /start TG-<token> 即可自动验证并绑定群通知",
+  "https://shop.yourdomain.com": "https://shop.yourdomain.com"
 }

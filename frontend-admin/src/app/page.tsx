@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Donut, TrendChart } from "@/components/charts";
 import { Empty, ErrorNote, useData } from "@/components/kso";
 import { DashboardSkeleton } from "@/components/skeletons";
-import { Button, Card, PageHeader, Section, StatCard } from "@/components/ui";
+import { Card, PageHeader, Section, StatCard } from "@/components/ui";
 import { money, when } from "@/lib/kso";
 
 interface Kpi {
@@ -61,15 +61,17 @@ export default function DashboardPage() {
                 </button>
               ))}
             </div>
-            <Link href="/pos">
-              <Button variant="secondary" className="h-9 whitespace-nowrap">
-                <ShoppingBasket className="size-4" /> {tr("Counter Sales")}
-              </Button>
+            <Link
+              href="/pos"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-3 text-sm font-medium text-secondary-foreground whitespace-nowrap transition-colors hover:bg-secondary/80"
+            >
+              <ShoppingBasket className="size-4" /> {tr("Counter Sales")}
             </Link>
-            <Link href="/reports">
-              <Button className="h-9 whitespace-nowrap">
-                <BarChart3 className="size-4" /> {tr("Reports & Journal")}
-              </Button>
+            <Link
+              href="/reports"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground whitespace-nowrap transition-colors hover:bg-primary/90"
+            >
+              <BarChart3 className="size-4" /> {tr("Reports & Journal")}
             </Link>
           </div>
         }

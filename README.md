@@ -34,7 +34,7 @@ docker compose up -d --build
 
 ## Verification Commands
 ```bash
-# Backend migrations & full acceptance suite (133 tests)
+# Backend migrations & full acceptance suite (135 tests)
 cd backend
 .venv/Scripts/python -m alembic history
 .venv/Scripts/python -m pytest -v

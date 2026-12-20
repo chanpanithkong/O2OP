@@ -61,21 +61,10 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [lang, setLangState] = useState<Lang>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("kso_admin_lang") || localStorage.getItem("app.lang");
-      if (saved === "km" || saved === "en" || saved === "zh") return saved;
-    }
-    return "km";
-  });
+  const [lang, setLangState] = useState<Lang>("km");
   const [exchangeRate, setExchangeRate] = useState<number>(4050);
   const [branches, setBranches] = useState<BranchOption[]>([]);
-  const [activeBranchId, setActiveBranchIdState] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("app.branch") || "";
-    }
-    return "";
-  });
+  const [activeBranchId, setActiveBranchIdState] = useState<string>("");
   const pathname = usePathname();
   const router = useRouter();
 
@@ -129,12 +118,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadAuxContext]);
 
   useEffect(() => {
-    setCurrentLang(lang);
     try {
-      localStorage.setItem("app.lang", lang);
+      const saved = localStorage.getItem("kso_admin_lang") || localStorage.getItem("app.lang");
+      if (saved === "km" || saved === "en" || saved === "zh") {
+        setLangState(saved);
+        setCurrentLang(saved);
+      }
+      const savedBranch = localStorage.getItem("app.branch");
+      if (savedBranch) setActiveBranchIdState(savedBranch);
     } catch {
       // ignore
     }
+  }, []);
+
+  useEffect(() => {
+    setCurrentLang(lang);
   }, [lang]);
 
   useEffect(() => {
@@ -150,6 +148,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const setLang = async (l: Lang) => {
     setLangState(l);
     setCurrentLang(l);
+    try {
+      localStorage.setItem("kso_admin_lang", l);
+      localStorage.setItem("app.lang", l);
+    } catch {
+      // ignore
+    }
     if (user) {
       try {
         await apiFetch("/auth/me/language", {

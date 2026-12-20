@@ -36,6 +36,20 @@ function tierFor(p?: PermRow): { code: string; tone: "success" | "info" | "warni
   return { code: "V", tone: "neutral", tip: "View only" };
 }
 
+const MODULE_LABELS: Record<string, string> = {
+  b2b: "B2B",
+  pos: "POS",
+  qr_codes: "QR Codes",
+};
+
+function formatModuleName(mod: string): string {
+  if (MODULE_LABELS[mod]) return MODULE_LABELS[mod];
+  return mod
+    .split("_")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(" ");
+}
+
 export function RbacMatrixPanel() {
   const { tr } = useAuth();
   const { data: roles } = useData<RoleRow[]>("/roles", 60000);
@@ -86,7 +100,7 @@ export function RbacMatrixPanel() {
             <tbody className="divide-y divide-border">
               {modules.map((mod) => (
                 <tr key={mod} className="hover:bg-muted/20">
-                  <td className="sticky left-0 bg-card px-4 py-2 font-mono font-medium capitalize">{mod.replaceAll("_", " ")}</td>
+                  <td className="sticky left-0 bg-card px-4 py-2 font-mono font-medium">{formatModuleName(mod)}</td>
                   {roleList.map((r) => {
                     const p = (r.permissions ?? []).find((x) => x.module === mod);
                     const t = tierFor(p);
@@ -141,7 +155,7 @@ export function RbacMatrixPanel() {
               <tbody className="divide-y divide-border">
                 {(activeRole.permissions ?? []).map((p) => (
                   <tr key={p.module}>
-                    <td className="px-4 py-2 font-mono capitalize">{p.module.replaceAll("_", " ")}</td>
+                    <td className="px-4 py-2 font-mono">{formatModuleName(p.module)}</td>
                     {[p.can_view, p.can_create, p.can_update, p.can_delete, p.can_approve, p.can_process, p.can_export, p.can_manage].map((on, i) => (
                       <td key={i} className="px-2 py-2 text-center">
                         <span className={`inline-block size-2.5 rounded-full ${on ? "bg-success" : "bg-muted"}`} />

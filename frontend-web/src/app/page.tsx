@@ -160,6 +160,7 @@ export default function PublicStorefrontHome() {
   };
 
   useEffect(() => {
+    setDark(document.documentElement.dataset.theme === "dark");
     loadStorefront("", "", "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -290,7 +291,7 @@ export default function PublicStorefrontHome() {
                       <div className="space-y-1">
                         <span className="inline-block rounded-md bg-accent px-2 py-0.5 font-mono text-xs font-bold text-primary">{o.code}</span>
                         <p className="text-sm font-medium khmer-safe">{lang === "km" && o.title_km ? o.title_km : o.title_en}</p>
-                        <p className="text-xs text-muted-foreground tabular-nums">Min {o.min_order_amount} {o.currency} · {o.remaining_uses} left</p>
+                        <p className="text-xs text-muted-foreground tabular-nums">{tr("Min")} {o.min_order_amount} {o.currency} · {o.remaining_uses} {tr("left")}</p>
                       </div>
                       <span className="font-mono text-sm font-bold text-success tabular-nums shrink-0">
                         -{o.discount_value} {o.discount_type === "PERCENT" ? "%" : o.currency}

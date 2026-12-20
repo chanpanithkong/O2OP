@@ -88,8 +88,15 @@ function DisplaySettings({ tr }: { tr: (s: string) => string }) {
   const size = useSyncExternalStore(subscribeText, readText, () => "md");
   const full = useSyncExternalStore(subscribeFullscreen, () => !!document.fullscreenElement, () => false);
   const fsSupported = useSyncExternalStore(noopSubscribe, () => !!document.fullscreenEnabled, () => false);
-  const [theme, setTheme] = useState(() => loadPref("app.theme") ?? "light");
-  const [accent, setAccent] = useState(() => loadPref("app.accent") ?? "emerald");
+  const [theme, setTheme] = useState("light");
+  const [accent, setAccent] = useState("emerald");
+
+  useEffect(() => {
+    const t = loadPref("app.theme");
+    if (t) setTheme(t);
+    const a = loadPref("app.accent");
+    if (a) setAccent(a);
+  }, []);
 
   const seg = "flex rounded-lg border border-border bg-muted/40 p-0.5";
   const opt = (on: boolean) =>
