@@ -1,7 +1,7 @@
 name: kampushop_mobile
-description: KampuShop O2O (KSO) Flutter companion app for consumers (storefront, table QR, KHQR, account) and riders (dispatch handoff & COD).
+description: KampuShop O2O (KSO) Flutter companion app for consumers (storefront, table QR, cart, KHQR checkout, loyalty) and riders (dispatch handoff & COD).
 publish_to: "none"
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  mobile_scanner: ^6.0.2
+  qr_flutter: ^4.1.0
   shared_preferences: ^2.3.3
 
 dev_dependencies:

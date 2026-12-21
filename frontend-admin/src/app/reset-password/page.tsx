@@ -72,14 +72,14 @@ export default function ResetPasswordPage() {
               onChange={(e) => setIdent(e.target.value)}
               required
             />
-            {err && <div className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{err}</div>}
+            {err && <div className="rounded-lg border border-danger/25 bg-danger-soft p-2 text-xs text-danger">{err}</div>}
             <Button type="submit" className="w-full" variant="secondary">{tr("Request Reset Token")}</Button>
           </form>
         )}
 
         {step === "confirm" && (
           <form onSubmit={handleConfirm} className="space-y-3">
-            {msg && <div className="rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800">{msg}</div>}
+            {msg && <div className="rounded-lg border border-success/25 bg-success-soft p-2.5 text-xs text-success">{msg}</div>}
             <Input
               placeholder={tr("Reset Token*")}
               value={token}
@@ -93,14 +93,14 @@ export default function ResetPasswordPage() {
               onChange={(e) => setNewPwd(e.target.value)}
               required
             />
-            {err && <div className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{err}</div>}
+            {err && <div className="rounded-lg border border-danger/25 bg-danger-soft p-2 text-xs text-danger">{err}</div>}
             <Button type="submit" className="w-full" variant="secondary">{tr("Confirm Password Reset")}</Button>
           </form>
         )}
 
         {step === "done" && (
           <div className="space-y-3 text-center py-4">
-            <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
+            <CheckCircle2 className="mx-auto h-10 w-10 text-success" />
             <p className="text-sm font-medium">{tr("Password has been reset successfully.")}</p>
             <Link href="/login">
               <Button className="w-full" variant="primary">{tr("Back to Sign In")}</Button>

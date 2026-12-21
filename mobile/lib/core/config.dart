@@ -9,4 +9,14 @@ class AppConfig {
 
   static const String appName = 'KampuShop O2O';
   static const int brandColorHex = 0xFF0F766E;
+  static const int accentGoldHex = 0xFFD97706;
+
+  /// Resolves relative backend asset paths (e.g. `/api/v1/catalog/images/...`) to full URLs.
+  static String resolveMediaUrl(String? path) {
+    if (path == null || path.isEmpty) return '';
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    final origin = apiBaseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+    if (path.startsWith('/')) return '$origin$path';
+    return '$apiBaseUrl/$path';
+  }
 }

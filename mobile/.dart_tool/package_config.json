@@ -182,6 +182,12 @@
       "languageVersion": "3.5"
     },
     {
+      "name": "mobile_scanner",
+      "rootUri": "file:///C:/Users/James/AppData/Local/Pub/Cache/hosted/pub.dev/mobile_scanner-6.0.11",
+      "packageUri": "lib/",
+      "languageVersion": "3.4"
+    },
+    {
       "name": "objective_c",
       "rootUri": "file:///C:/Users/James/AppData/Local/Pub/Cache/hosted/pub.dev/objective_c-9.6.4",
       "packageUri": "lib/",
@@ -234,6 +240,18 @@
       "rootUri": "file:///C:/Users/James/AppData/Local/Pub/Cache/hosted/pub.dev/pub_semver-2.2.1",
       "packageUri": "lib/",
       "languageVersion": "3.4"
+    },
+    {
+      "name": "qr",
+      "rootUri": "file:///C:/Users/James/AppData/Local/Pub/Cache/hosted/pub.dev/qr-3.0.3",
+      "packageUri": "lib/",
+      "languageVersion": "3.4"
+    },
+    {
+      "name": "qr_flutter",
+      "rootUri": "file:///C:/Users/James/AppData/Local/Pub/Cache/hosted/pub.dev/qr_flutter-4.1.0",
+      "packageUri": "lib/",
+      "languageVersion": "2.19"
     },
     {
       "name": "record_use",
@@ -333,7 +351,7 @@
     },
     {
       "name": "vector_math",
-      "rootUri": "file:///C:/Users/James/AppData/Local/Pub/Cache/hosted/pub.dev/vector_math-2.4.4",
+      "rootUri": "file:///C:/Users/James/AppData/Local/Pub/Cache/hosted/pub.dev/vector_math-2.4.3",
       "packageUri": "lib/",
       "languageVersion": "3.10"
     },

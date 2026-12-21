@@ -245,7 +245,7 @@ function UsersPageInner() {
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!editing} />
             </label>
           </div>
-          {err && <div className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{err}</div>}
+          {err && <div className="rounded-lg border border-danger/25 bg-danger-soft p-2 text-xs text-danger">{err}</div>}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>{tr("Cancel")}</Button>
             <Button type="submit" variant="secondary">{tr("Save")}</Button>

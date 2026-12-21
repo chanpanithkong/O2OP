@@ -5,10 +5,12 @@
   "packages": [
     {
       "name": "kampushop_mobile",
-      "version": "1.0.0+1",
+      "version": "1.1.0+2",
       "dependencies": [
         "flutter",
         "http",
+        "mobile_scanner",
+        "qr_flutter",
         "shared_preferences"
       ],
       "devDependencies": [
@@ -42,6 +44,14 @@
       ]
     },
     {
+      "name": "qr_flutter",
+      "version": "4.1.0",
+      "dependencies": [
+        "flutter",
+        "qr"
+      ]
+    },
+    {
       "name": "flutter",
       "version": "0.0.0",
       "dependencies": [
@@ -53,6 +63,11 @@
         "sky_engine",
         "vector_math"
       ]
+    },
+    {
+      "name": "vector_math",
+      "version": "2.4.3",
+      "dependencies": []
     },
     {
       "name": "test_api",
@@ -158,11 +173,6 @@
       "dependencies": []
     },
     {
-      "name": "vector_math",
-      "version": "2.4.4",
-      "dependencies": []
-    },
-    {
       "name": "leak_tracker_testing",
       "version": "3.0.2",
       "dependencies": [
@@ -186,6 +196,13 @@
       "name": "lints",
       "version": "5.1.1",
       "dependencies": []
+    },
+    {
+      "name": "qr",
+      "version": "3.0.3",
+      "dependencies": [
+        "meta"
+      ]
     },
     {
       "name": "term_glyph",
@@ -216,6 +233,28 @@
       ]
     },
     {
+      "name": "mobile_scanner",
+      "version": "6.0.11",
+      "dependencies": [
+        "flutter",
+        "flutter_web_plugins",
+        "plugin_platform_interface",
+        "web"
+      ]
+    },
+    {
+      "name": "flutter_web_plugins",
+      "version": "0.0.0",
+      "dependencies": [
+        "flutter"
+      ]
+    },
+    {
+      "name": "web",
+      "version": "1.1.2",
+      "dependencies": []
+    },
+    {
       "name": "http",
       "version": "1.7.0",
       "dependencies": [
@@ -224,11 +263,6 @@
         "meta",
         "web"
       ]
-    },
-    {
-      "name": "web",
-      "version": "1.1.2",
-      "dependencies": []
     },
     {
       "name": "http_parser",
@@ -254,6 +288,13 @@
         "collection",
         "path",
         "term_glyph"
+      ]
+    },
+    {
+      "name": "plugin_platform_interface",
+      "version": "2.1.8",
+      "dependencies": [
+        "meta"
       ]
     },
     {
@@ -302,13 +343,6 @@
       ]
     },
     {
-      "name": "plugin_platform_interface",
-      "version": "2.1.8",
-      "dependencies": [
-        "meta"
-      ]
-    },
-    {
       "name": "shared_preferences_web",
       "version": "2.4.3",
       "dependencies": [
@@ -316,13 +350,6 @@
         "flutter_web_plugins",
         "shared_preferences_platform_interface",
         "web"
-      ]
-    },
-    {
-      "name": "flutter_web_plugins",
-      "version": "0.0.0",
-      "dependencies": [
-        "flutter"
       ]
     },
     {
