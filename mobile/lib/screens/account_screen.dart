@@ -33,7 +33,6 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _loadAccount() async {
     final tok = await widget.api.getBuyerToken();
-    final subjectId = await widget.api.getBuyerSubjectId();
     if (mounted) setState(() => _signedIn = tok != null && tok.isNotEmpty);
 
     try {
@@ -44,10 +43,9 @@ class _AccountScreenState extends State<AccountScreen> {
           .toList();
 
       List<LoyaltyWallet> parsedWallets = [];
-      if (subjectId != null && subjectId.isNotEmpty) {
+      if (tok != null && tok.isNotEmpty) {
         try {
-          final ov = await widget.api.get(
-                  '/customer/overview?buyer_ref=${Uri.encodeQueryComponent('buyer:$subjectId')}')
+          final ov = await widget.api.get('/customer/overview')
               as Map<String, dynamic>;
           parsedWallets = (ov['wallets'] as List? ?? const [])
               .whereType<Map<String, dynamic>>()

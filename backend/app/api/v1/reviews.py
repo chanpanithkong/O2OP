@@ -7,8 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import CurrentUser, require_permission
-from app.core.exceptions import conflict, not_found
+from app.core.deps import Buyer, CurrentUser, get_buyer, require_permission
+from app.core.exceptions import conflict, not_found, unauthorized
 from app.models.merchant import Shop
 from app.models.orders import Order
 from app.models.reviews import ShopReview
@@ -18,10 +18,12 @@ from app.services import clock
 router = APIRouter(prefix="/reviews", tags=["Reviews & Ratings"])
 
 
+FINISHED = ("HANDED_OFF", "COMPLETED")
+
+
 class ReviewIn(BaseModel):
     shop_id: uuid.UUID
     order_id: Optional[uuid.UUID] = None
-    buyer_ref: str = Field(default="guest:customer", min_length=2, max_length=80)
     buyer_name: str = Field(default="Customer", min_length=1, max_length=80)
     rating: int = Field(ge=1, le=5)
     comment: str = Field(default="", max_length=600)
@@ -58,28 +60,42 @@ async def list_reviews(shop_id: uuid.UUID = Query(...), db: AsyncSession = Depen
 
 
 @router.post("", status_code=201)
-async def create_review(body: ReviewIn, db: AsyncSession = Depends(get_db)):
+async def create_review(body: ReviewIn, buyer: Buyer = Depends(get_buyer), db: AsyncSession = Depends(get_db)):
+    """Only somebody who bought here or verified an account may review. The purchase mark comes from the session's own finished order."""
     shop = await db.get(Shop, body.shop_id)
     if not shop:
         raise not_found("Shop")
 
-    verified = False
     if body.order_id:
-        existing = (await db.execute(select(ShopReview).where(ShopReview.order_id == body.order_id))).scalar_one_or_none()
+        order = await db.get(Order, body.order_id)
+        if not order or order.shop_id != shop.id or order.buyer_ref not in buyer.refs:
+            raise not_found("Order")
+        if order.fulfillment not in FINISHED:
+            raise conflict("ORDER_NOT_FINISHED", "You can review this order after you receive it")
+        existing = (await db.execute(select(ShopReview).where(ShopReview.order_id == order.id))).scalar_one_or_none()
         if existing:
             raise conflict("REVIEW_ALREADY_EXISTS", "This order has already been reviewed")
-        order = await db.get(Order, body.order_id)
-        if order and order.shop_id == shop.id and order.buyer_ref == body.buyer_ref and order.fulfillment in ("HANDED_OFF", "COMPLETED"):
-            verified = True
+    else:  # the shop page does not name an order: use the newest finished one that has no review yet
+        order = (
+            await db.execute(
+                select(Order)
+                .where(Order.shop_id == shop.id, Order.buyer_ref.in_(buyer.refs), Order.fulfillment.in_(FINISHED))
+                .where(~select(ShopReview.id).where(ShopReview.order_id == Order.id).exists())
+                .order_by(Order.placed_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    if order is None and buyer.identity is None:
+        raise unauthorized("VERIFICATION_REQUIRED", "Verify your phone or buy from this shop before writing a review")
 
     rev = ShopReview(
         shop_id=shop.id,
-        order_id=body.order_id,
-        buyer_ref=body.buyer_ref.strip(),
+        order_id=order.id if order else None,
+        buyer_ref=buyer.ref,
         buyer_name=body.buyer_name.strip() or "Customer",
         rating=body.rating,
         comment=body.comment.strip(),
-        verified_purchase=verified,
+        verified_purchase=order is not None,
     )
     db.add(rev)
     await db.flush()
@@ -98,6 +114,7 @@ async def reply_review(review_id: uuid.UUID, body: ReplyIn, user: CurrentUser = 
     rev = await db.get(ShopReview, review_id)
     if not rev:
         raise not_found("ShopReview")
+    user.require(rev.shop_id, None, "shops", "update", "ShopReview")
     rev.reply_text = body.reply_text.strip()
     rev.replied_at = clock.now()
     await db.commit()

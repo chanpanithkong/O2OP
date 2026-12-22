@@ -6,7 +6,8 @@ import { ArrowRight, CheckCircle2, Flame, MapPin, Moon, Phone, Mail, Search, Sta
 import { useAuth } from "@/components/auth-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { DashboardSkeleton } from "@/components/skeletons";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
+import { buyerFetch, json } from "@/lib/kso";
 
 interface StorefrontData {
   operator: { name_en: string; name_km: string; phone: string; email: string; address: string; exchange_rate_khr: number };
@@ -80,6 +81,7 @@ export default function PublicStorefrontHome() {
   const [newName, setNewName] = useState("");
   const [newComment, setNewComment] = useState("");
   const [revMsg, setRevMsg] = useState("");
+  const [revProblem, setRevProblem] = useState<"" | "sign-in" | "other">("");
 
   const loadStorefront = (query = q, khan = selKhan, cat = selCat) => {
     const params = new URLSearchParams();
@@ -95,6 +97,7 @@ export default function PublicStorefrontHome() {
   const openReviews = async (shopId: string, shopName: string) => {
     setRevShop({ id: shopId, name: shopName });
     setRevMsg("");
+    setRevProblem("");
     try {
       const res = await apiFetch<{ reviews: typeof revList }>(`/reviews?shop_id=${shopId}`);
       setRevList(res.reviews);
@@ -107,18 +110,18 @@ export default function PublicStorefrontHome() {
     e.preventDefault();
     if (!revShop) return;
     setRevMsg("");
+    setRevProblem("");
     try {
-      await apiFetch("/reviews", {
-        method: "POST",
-        body: JSON.stringify({ shop_id: revShop.id, buyer_name: newName || "Customer", rating: newRating, comment: newComment }),
-      });
+      await buyerFetch("/reviews", json("POST", { shop_id: revShop.id, buyer_name: newName || "Customer", rating: newRating, comment: newComment }));
       setNewName("");
       setNewComment("");
-      setRevMsg(tr("Review submitted"));
       await openReviews(revShop.id, revShop.name);
+      setRevMsg(tr("Review submitted"));
       loadStorefront();
     } catch (e) {
-      setRevMsg(e instanceof Error ? e.message : tr("Could not submit review"));
+      const signIn = e instanceof ApiError && e.status === 401;
+      setRevProblem(signIn ? "sign-in" : "other");
+      setRevMsg(signIn ? tr("Verify your phone or buy from this shop before writing a review") : e instanceof Error ? e.message : tr("Could not submit review"));
     }
   };
 
@@ -478,8 +481,10 @@ export default function PublicStorefrontHome() {
                 </div>
               </div>
               <input required value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder={tr("Share your experience...")} className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs" />
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-success">{revMsg}</span>
+              <div className="flex items-center justify-between gap-3">
+                <span className={`text-xs khmer-safe ${revProblem ? "text-danger" : "text-success"}`}>
+                  {revMsg} {revProblem === "sign-in" && <Link href="/account" className="font-semibold underline">{tr("Verify Phone")}</Link>}
+                </span>
                 <button type="submit" className="h-8 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground">{tr("Submit Review")}</button>
               </div>
             </form>

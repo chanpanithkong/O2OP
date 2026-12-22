@@ -9,12 +9,14 @@ from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import CurrentUser, get_current_user, require_permission
 from app.core.exceptions import conflict, forbidden, not_found, unauthorized, unprocessable
 from app.models.identity import Grant
+from app.models.merchant import Outlet
 from app.models.orders import Order
 from app.models.telegram import BotBinding, BotUpdate, TelegramMessage
 from app.schemas.common import ok
@@ -117,7 +119,7 @@ async def configure_telegram_webhook(
     user: CurrentUser = Depends(get_current_user),
 ):
     """Register live Telegram webhook + Mini App menu button via Bot API (or return dry-run payload when no token is configured)."""
-    if not (user.has_permission("telegram", "create") or user.has_permission("settings", "manage")):
+    if not user.has_permission("settings", "manage"):  # one bot serves every shop, so this is not a shop duty
         raise forbidden("Missing permission to configure Telegram webhook")
     s = get_settings()
     base = body.public_https_url.strip().rstrip("/")
@@ -162,7 +164,7 @@ async def configure_telegram_webhook(
 
 @router.get("/telegram/bindings")
 async def list_bindings(user: CurrentUser = Depends(require_permission("telegram", "view")), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(BotBinding).order_by(BotBinding.created_at.desc()).limit(100))).scalars().all()
+    rows = (await db.execute(select(BotBinding).where(user.record_filter(BotBinding.shop_id, BotBinding.outlet_id, "telegram")).order_by(BotBinding.created_at.desc()).limit(100))).scalars().all()
     return ok([
         {
             "id": str(b.id), "shop_id": str(b.shop_id), "outlet_id": str(b.outlet_id) if b.outlet_id else None,
@@ -177,6 +179,11 @@ async def list_bindings(user: CurrentUser = Depends(require_permission("telegram
 @router.post("/telegram/bindings/challenge", status_code=201)
 async def create_binding_challenge(body: ChallengeIn, user: CurrentUser = Depends(require_permission("telegram", "create")), db: AsyncSession = Depends(get_db)):
     """FR-117: Issue a short-lived binding challenge for staff group or private buyer."""
+    user.require(body.shop_id, body.outlet_id, "telegram", "create", "Shop")
+    if body.outlet_id:
+        outlet = await db.get(Outlet, body.outlet_id)
+        if not outlet or outlet.shop_id != body.shop_id:
+            raise not_found("Outlet")
     tok = f"TG-{vault.token()[:16]}"
     now = clock.now()
     b = BotBinding(
@@ -293,9 +300,11 @@ async def notify_order_telegram(body: NotifyOrderIn, user: CurrentUser = Depends
     b = await db.get(BotBinding, body.binding_id)
     if not b or not b.verified_at:
         raise not_found("Verified BotBinding")
-    order = await db.get(Order, body.order_id)
-    if not order:
+    user.require(b.shop_id, b.outlet_id, "telegram", "update", "Verified BotBinding")
+    order = (await db.execute(select(Order).options(selectinload(Order.lines)).where(Order.id == body.order_id))).scalar_one_or_none()
+    if not order or order.shop_id != b.shop_id:  # a shop's chat only hears about that shop's orders
         raise not_found("Order")
+    user.require(order.shop_id, order.outlet_id, "telegram", "update", "Order")
 
     rank = STATUS_ORDER.get(body.status.upper(), 0)
     # Check if a higher-rank status was already sent for this binding+order -> suppress obsolete message (FR-122)
@@ -330,43 +339,3 @@ async def notify_order_telegram(body: NotifyOrderIn, user: CurrentUser = Depends
     db.add(msg)
     await db.commit()
     return ok({"message_id": str(msg.id), "state": state, "payload": payload})
-
-
-@router.get("/orders/{order_id}/receipt")
-async def get_order_digital_receipt(
-    order_id: uuid.UUID,
-    buyer_ref: Optional[str] = Query(default=None),
-    token_expires_at: Optional[int] = Query(default=None),
-    authorization: Optional[str] = Header(default=None),
-    db: AsyncSession = Depends(get_db),
-):
-    """API-054 / FR-123 / FR-124: Bilingual digital receipt with ownership & expiry checks."""
-    order = await db.get(Order, order_id)
-    if not order:
-        raise not_found("Order")
-
-    # FR-124: Expiry check
-    if token_expires_at is not None and token_expires_at < int(clock.now().timestamp()):
-        raise forbidden("Receipt retrieval link has expired")
-
-    # FR-124: Ownership check (must be authenticated staff Bearer token or matching buyer_ref)
-    if not authorization or not authorization.lower().startswith("bearer "):
-        if not buyer_ref or buyer_ref != order.buyer_ref:
-            raise forbidden("Only the order owner or authorized staff may retrieve this receipt")
-
-    masked_tender = f"{order.tender} ••••"
-    return ok({
-        "order_id": str(order.id), "order_no": order.public_no, "currency": order.currency,
-        "titles": {"en": f"Receipt #{order.public_no}", "km": f"វិក្កយបត្រ #{order.public_no}", "zh": f"收据 #{order.public_no}"},
-        "mode": order.mode, "pay_state": order.pay_state, "masked_tender": masked_tender,
-        "gross": show(order.gross, order.currency), "discount": show(order.discount, order.currency),
-        "tax": show(order.tax, order.currency), "total": show(order.total, order.currency),
-        "placed_at": order.placed_at.isoformat(),
-        "lines": [
-            {
-                "title_en": ln.snapshot.get("title_en", ""), "title_km": ln.snapshot.get("title_km", ""),
-                "qty": str(ln.ordered), "net": show(ln.net, order.currency),
-            }
-            for ln in order.lines
-        ],
-    })

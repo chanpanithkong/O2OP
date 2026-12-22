@@ -93,7 +93,6 @@ class DeliveryQuoteIn(BaseModel):
     distance_m: Optional[int] = None
     landmark: Optional[str] = None
     contact_phone: Optional[str] = None
-    buyer_ref: Optional[str] = None
     merchandise_subtotal: Decimal = Decimal(0)
 
 
@@ -134,6 +133,7 @@ async def create_zone(body: ZoneIn, user: CurrentUser = Depends(require_permissi
     outlet = await db.get(Outlet, body.outlet_id)
     if not outlet:
         raise not_found("Outlet")
+    user.require(outlet.shop_id, outlet.id, "delivery", "create", "Outlet")
     if body.strategy not in ("ZONE_FLAT", "DISTANCE"):
         raise bad_request("INVALID_STRATEGY", "Delivery strategy must be ZONE_FLAT or DISTANCE (BR-06A)")
     if body.strategy == "ZONE_FLAT" and len(body.polygon) < 3:
@@ -183,7 +183,7 @@ async def quote_delivery(body: DeliveryQuoteIn, db: AsyncSession = Depends(get_d
     addr = None
     if body.latitude is not None and body.longitude is not None:
         addr = DeliveryAddress(
-            buyer_ref=body.buyer_ref or "guest:anonymous",
+            buyer_ref="guest:anonymous",
             latitude=Decimal(str(round(body.latitude, 6))),
             longitude=Decimal(str(round(body.longitude, 6))),
             landmark=(body.landmark or "").strip() or None,
@@ -263,11 +263,21 @@ async def list_dispatches(outlet_id: Optional[uuid.UUID] = None, user: CurrentUs
     ])
 
 
+async def _dispatch(db: AsyncSession, user: CurrentUser, dispatch_id: uuid.UUID) -> DeliveryDispatch:
+    d = await db.get(DeliveryDispatch, dispatch_id)
+    if not d:
+        raise not_found("DeliveryDispatch")
+    outlet = await db.get(Outlet, d.outlet_id)
+    user.require(outlet.shop_id, outlet.id, "delivery", "process", "DeliveryDispatch")
+    return d
+
+
 @router.post("/delivery/dispatches", status_code=201)
 async def create_dispatch(body: DispatchIn, user: CurrentUser = Depends(require_permission("delivery", "process")), db: AsyncSession = Depends(get_db)):
     order = await db.get(Order, body.order_id)
     if not order:
         raise not_found("Order")
+    user.require(order.shop_id, order.outlet_id, "delivery", "process", "Order")
     existing = (await db.execute(select(DeliveryDispatch).where(DeliveryDispatch.order_id == order.id))).scalar_one_or_none()
     if existing:
         raise conflict("DISPATCH_EXISTS", "This order already has a delivery dispatch")
@@ -286,9 +296,7 @@ async def create_dispatch(body: DispatchIn, user: CurrentUser = Depends(require_
 @router.post("/delivery/dispatches/{dispatch_id}/reassign")
 async def reassign_dispatch(dispatch_id: uuid.UUID, body: ReassignIn, user: CurrentUser = Depends(require_permission("delivery", "process")), db: AsyncSession = Depends(get_db)):
     """FR-067: Revoke prior rider access on reassignment."""
-    d = await db.get(DeliveryDispatch, dispatch_id)
-    if not d:
-        raise not_found("DeliveryDispatch")
+    d = await _dispatch(db, user, dispatch_id)
     if d.state in ("DELIVERED", "RETURNED"):
         raise conflict("DISPATCH_CLOSED", "Cannot reassign a completed delivery")
     prev = str(d.rider_id) if d.rider_id else None
@@ -308,9 +316,7 @@ async def reassign_dispatch(dispatch_id: uuid.UUID, body: ReassignIn, user: Curr
 @router.post("/delivery/dispatches/{dispatch_id}/handoff")
 async def handoff_dispatch(dispatch_id: uuid.UUID, body: HandoffIn, user: CurrentUser = Depends(require_permission("delivery", "process")), db: AsyncSession = Depends(get_db)):
     """FR-068 & FR-103: Capture proof & COD at handoff; create rider COD liability without touching drawer cash."""
-    d = await db.get(DeliveryDispatch, dispatch_id)
-    if not d:
-        raise not_found("DeliveryDispatch")
+    d = await _dispatch(db, user, dispatch_id)
     if d.rider_id and str(user.id) in (d.details or {}).get("revoked_riders", []):
         raise forbidden("Your assignment for this delivery was revoked")
     if d.state == "DELIVERED":
@@ -341,9 +347,7 @@ async def handoff_dispatch(dispatch_id: uuid.UUID, body: HandoffIn, user: Curren
 @router.post("/delivery/dispatches/{dispatch_id}/fail")
 async def fail_dispatch(dispatch_id: uuid.UUID, body: FailIn, user: CurrentUser = Depends(require_permission("delivery", "process")), db: AsyncSession = Depends(get_db)):
     """FR-069: Record failed delivery attempt and return custody."""
-    d = await db.get(DeliveryDispatch, dispatch_id)
-    if not d:
-        raise not_found("DeliveryDispatch")
+    d = await _dispatch(db, user, dispatch_id)
     d.failed_reason = body.reason
     d.state = "RETURNED" if body.return_to_outlet else "FAILED"
     d.version += 1

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import CurrentUser, require_permission
+from app.core.deps import Buyer, CurrentUser, get_verified_buyer, require_permission
 from app.core.exceptions import bad_request, conflict, not_found
 from app.models.loyalty import LoyaltyWallet, PointEvent, ReceiptClaim, Voucher, VoucherRedemption
 from app.models.merchant import Shop
@@ -33,7 +33,6 @@ def _wallet_out(w: LoyaltyWallet) -> Dict[str, Any]:
 
 class WalletIn(BaseModel):
     shop_id: uuid.UUID
-    buyer_ref: str = Field(min_length=2, max_length=80)
     consent: bool = True
 
 
@@ -65,7 +64,6 @@ class ReceiptClaimCreateIn(BaseModel):
 
 class ReceiptClaimRedeemIn(BaseModel):
     claim_code: str = Field(min_length=4, max_length=64)
-    buyer_ref: str = Field(min_length=2, max_length=80)
 
 
 class VoucherIn(BaseModel):
@@ -95,13 +93,25 @@ class VoucherValidateIn(BaseModel):
 
 class VoucherReserveIn(BaseModel):
     order_id: uuid.UUID
-    buyer_ref: str
     discount_amount: Decimal = Field(ge=0)
+
+
+async def _own_wallet(db: AsyncSession, shop_id: uuid.UUID, buyer: Buyer) -> Optional[LoyaltyWallet]:
+    """The buyer's wallet at this shop, also when it was opened from a channel that was linked later (FR-109)."""
+    stmt = select(LoyaltyWallet).where(LoyaltyWallet.shop_id == shop_id, LoyaltyWallet.buyer_ref.in_(buyer.refs))
+    return (await db.execute(stmt.order_by(LoyaltyWallet.created_at).limit(1).with_for_update())).scalar_one_or_none()
+
+
+async def _shop_order(db: AsyncSession, order_id: uuid.UUID, shop_id: uuid.UUID) -> Order:
+    order = await db.get(Order, order_id)
+    if not order or order.shop_id != shop_id:
+        raise not_found("Order")
+    return order
 
 
 @router.get("/wallets")
 async def list_wallets(shop_id: Optional[uuid.UUID] = None, user: CurrentUser = Depends(require_permission("loyalty", "view")), db: AsyncSession = Depends(get_db)):
-    stmt = select(LoyaltyWallet).order_by(LoyaltyWallet.created_at.desc())
+    stmt = select(LoyaltyWallet).where(user.shop_filter(LoyaltyWallet.shop_id, "loyalty")).order_by(LoyaltyWallet.created_at.desc())
     if shop_id:
         stmt = stmt.where(LoyaltyWallet.shop_id == shop_id)
     rows = (await db.execute(stmt.limit(100))).scalars().all()
@@ -109,17 +119,17 @@ async def list_wallets(shop_id: Optional[uuid.UUID] = None, user: CurrentUser = 
 
 
 @router.post("/wallets", status_code=201)
-async def create_or_get_wallet(body: WalletIn, db: AsyncSession = Depends(get_db)):
+async def create_or_get_wallet(body: WalletIn, buyer: Buyer = Depends(get_verified_buyer), db: AsyncSession = Depends(get_db)):
     """API-049 / FR-109: Bind one wallet per merchant shop and verified buyer with explicit consent."""
     if not body.consent:
         raise bad_request("CONSENT_REQUIRED", "Explicit buyer consent is required to bind a loyalty wallet")
     shop = await db.get(Shop, body.shop_id)
     if not shop:
         raise not_found("Shop")
-    existing = (await db.execute(select(LoyaltyWallet).where(LoyaltyWallet.shop_id == body.shop_id, LoyaltyWallet.buyer_ref == body.buyer_ref))).scalar_one_or_none()
+    existing = await _own_wallet(db, body.shop_id, buyer)
     if existing:
         return ok(_wallet_out(existing))
-    w = LoyaltyWallet(shop_id=body.shop_id, buyer_ref=body.buyer_ref, available=0, held=0, debt=0, consent_at=clock.now())
+    w = LoyaltyWallet(shop_id=body.shop_id, buyer_ref=buyer.ref, available=0, held=0, debt=0, consent_at=clock.now())
     db.add(w)
     await db.flush()
     await db.commit()
@@ -130,9 +140,8 @@ async def create_or_get_wallet(body: WalletIn, db: AsyncSession = Depends(get_db
 async def earn_points(wallet_id: uuid.UUID, body: EarnIn, user: CurrentUser = Depends(require_permission("loyalty", "update")), db: AsyncSession = Depends(get_db)):
     """FR-111 / BR-16A: Reward net eligible merchandise floor only after payment & completed handoff."""
     w = await lock(db, LoyaltyWallet, wallet_id, "LoyaltyWallet")
-    order = await db.get(Order, body.order_id)
-    if not order:
-        raise not_found("Order")
+    user.require(w.shop_id, None, "loyalty", "update", "LoyaltyWallet")
+    order = await _shop_order(db, body.order_id, w.shop_id)
     if order.pay_state not in ("VERIFIED", "PARTIALLY_REFUNDED") or order.fulfillment not in ("HANDED_OFF", "COMPLETED"):
         raise conflict("ORDER_NOT_ELIGIBLE", "Points are awarded only after verified payment and completed handoff")
     pts = math.floor(float(body.eligible_merchandise) / body.rate_divisor)
@@ -141,6 +150,8 @@ async def earn_points(wallet_id: uuid.UUID, body: EarnIn, user: CurrentUser = De
     ev_key = f"earn:{order.id}"
     exists = (await db.execute(select(PointEvent).where(PointEvent.event_key == ev_key))).scalar_one_or_none()
     if exists:
+        if exists.wallet_id != w.id:
+            raise conflict("ALREADY_EARNED", "This order already earned points in another wallet")
         return ok({"earned": exists.delta, "wallet": _wallet_out(w), "idempotent": True})
     w.available += pts
     w.version += 1
@@ -150,11 +161,19 @@ async def earn_points(wallet_id: uuid.UUID, body: EarnIn, user: CurrentUser = De
 
 
 @router.post("/wallets/{wallet_id}/hold")
-async def hold_points(wallet_id: uuid.UUID, body: PointsHoldIn, db: AsyncSession = Depends(get_db)):
-    """FR-113: Row-locked concurrency-safe point hold preventing double spending."""
+async def hold_points(wallet_id: uuid.UUID, body: PointsHoldIn, buyer: Buyer = Depends(get_verified_buyer), db: AsyncSession = Depends(get_db)):
+    """FR-113: Row-locked concurrency-safe point hold preventing double spending. Only the wallet's owner may hold its points."""
     w = await lock(db, LoyaltyWallet, wallet_id, "LoyaltyWallet")
+    if w.buyer_ref not in buyer.refs:
+        raise not_found("LoyaltyWallet")
+    if body.order_id:
+        order = await db.get(Order, body.order_id)
+        if not order or order.shop_id != w.shop_id or order.buyer_ref not in buyer.refs:
+            raise not_found("Order")
     exists = (await db.execute(select(PointEvent).where(PointEvent.event_key == body.event_key))).scalar_one_or_none()
     if exists:
+        if exists.wallet_id != w.id:
+            raise conflict("KEY_CONFLICT", "This event key was already used")
         return ok({"held": abs(exists.delta), "wallet": _wallet_out(w), "idempotent": True})
     if w.available < body.points:
         raise conflict("INSUFFICIENT_POINTS", f"Requested {body.points} points, only {w.available} available")
@@ -170,8 +189,12 @@ async def hold_points(wallet_id: uuid.UUID, body: PointsHoldIn, db: AsyncSession
 async def reverse_points(wallet_id: uuid.UUID, body: PointsReverseIn, user: CurrentUser = Depends(require_permission("loyalty", "update")), db: AsyncSession = Depends(get_db)):
     """FR-112 / BR-16B: Partial refund reverses only affected points."""
     w = await lock(db, LoyaltyWallet, wallet_id, "LoyaltyWallet")
+    user.require(w.shop_id, None, "loyalty", "update", "LoyaltyWallet")
+    await _shop_order(db, body.order_id, w.shop_id)
     exists = (await db.execute(select(PointEvent).where(PointEvent.event_key == body.event_key))).scalar_one_or_none()
     if exists:
+        if exists.wallet_id != w.id:
+            raise conflict("KEY_CONFLICT", "This event key was already used")
         return ok({"reversed": abs(exists.delta), "wallet": _wallet_out(w), "idempotent": True})
     rev_pts = math.floor(float(body.refunded_eligible_amount) / body.rate_divisor)
     if rev_pts <= 0:
@@ -192,6 +215,8 @@ async def reverse_points(wallet_id: uuid.UUID, body: PointsReverseIn, user: Curr
 @router.post("/receipt-claims", status_code=201)
 async def issue_receipt_claim(body: ReceiptClaimCreateIn, user: CurrentUser = Depends(require_permission("loyalty", "create")), db: AsyncSession = Depends(get_db)):
     """FR-110: Issue an expiring guest receipt claim after a paid walk-in sale."""
+    user.require(body.shop_id, None, "loyalty", "create", "Shop")
+    await _shop_order(db, body.order_id, body.shop_id)
     pts = math.floor(float(body.eligible_amount) / 1000)
     code = f"CLM-{vault.token()[:10].upper()}"
     claim = ReceiptClaim(
@@ -206,7 +231,7 @@ async def issue_receipt_claim(body: ReceiptClaimCreateIn, user: CurrentUser = De
 
 
 @router.post("/receipt-claims/redeem")
-async def redeem_receipt_claim(body: ReceiptClaimRedeemIn, db: AsyncSession = Depends(get_db)):
+async def redeem_receipt_claim(body: ReceiptClaimRedeemIn, buyer: Buyer = Depends(get_verified_buyer), db: AsyncSession = Depends(get_db)):
     """API-050 / FR-110: Single-owner atomic redemption of a guest walk-in receipt claim."""
     h = vault.digest(body.claim_code.strip().upper())
     claim = (await db.execute(select(ReceiptClaim).where(ReceiptClaim.claim_token_hash == h).with_for_update())).scalar_one_or_none()
@@ -217,24 +242,24 @@ async def redeem_receipt_claim(body: ReceiptClaimRedeemIn, db: AsyncSession = De
     if claim.expires_at < clock.now():
         raise conflict("CLAIM_EXPIRED", "This receipt claim has expired")
 
-    w = (await db.execute(select(LoyaltyWallet).where(LoyaltyWallet.shop_id == claim.shop_id, LoyaltyWallet.buyer_ref == body.buyer_ref).with_for_update())).scalar_one_or_none()
+    w = await _own_wallet(db, claim.shop_id, buyer)
     if not w:
-        w = LoyaltyWallet(shop_id=claim.shop_id, buyer_ref=body.buyer_ref, available=0, held=0, debt=0, consent_at=clock.now())
+        w = LoyaltyWallet(shop_id=claim.shop_id, buyer_ref=buyer.ref, available=0, held=0, debt=0, consent_at=clock.now())
         db.add(w)
         await db.flush()
 
-    claim.redeemed_by = body.buyer_ref
+    claim.redeemed_by = buyer.ref
     claim.redeemed_at = clock.now()
     w.available += claim.points_value
     w.version += 1
     db.add(PointEvent(wallet_id=w.id, order_id=claim.order_id, delta=claim.points_value, reason="EARN", event_key=f"claim:{claim.id}"))
     await db.commit()
-    return ok({"redeemed": True, "owner": body.buyer_ref, "points_awarded": claim.points_value, "wallet": _wallet_out(w)})
+    return ok({"redeemed": True, "points_awarded": claim.points_value, "wallet": _wallet_out(w)})
 
 
 @router.get("/vouchers")
 async def list_vouchers(shop_id: Optional[uuid.UUID] = None, user: CurrentUser = Depends(require_permission("loyalty", "view")), db: AsyncSession = Depends(get_db)):
-    stmt = select(Voucher).order_by(Voucher.created_at.desc())
+    stmt = select(Voucher).where(user.shop_filter(Voucher.shop_id, "loyalty")).order_by(Voucher.created_at.desc())
     if shop_id:
         stmt = stmt.where(Voucher.shop_id == shop_id)
     rows = (await db.execute(stmt.limit(100))).scalars().all()
@@ -254,6 +279,7 @@ async def list_vouchers(shop_id: Optional[uuid.UUID] = None, user: CurrentUser =
 @router.post("/vouchers", status_code=201)
 async def create_voucher(body: VoucherIn, user: CurrentUser = Depends(require_permission("loyalty", "create")), db: AsyncSession = Depends(get_db)):
     """FR-114: Configure voucher period, quota, eligible lines, minimum and stacking."""
+    user.require(body.shop_id, None, "loyalty", "create", "Shop")
     now = clock.now()
     v = Voucher(
         shop_id=body.shop_id, code=body.code.strip().upper(), title_en=body.title_en.strip(), title_km=body.title_km.strip(),
@@ -299,14 +325,16 @@ async def validate_voucher(body: VoucherValidateIn, db: AsyncSession = Depends(g
 
 
 @router.post("/vouchers/{voucher_id}/reserve")
-async def reserve_voucher(voucher_id: uuid.UUID, body: VoucherReserveIn, db: AsyncSession = Depends(get_db)):
-    """FR-115: Row-locked last-use voucher reservation inside checkout transaction."""
+async def reserve_voucher(voucher_id: uuid.UUID, body: VoucherReserveIn, user: CurrentUser = Depends(require_permission("loyalty", "update")), db: AsyncSession = Depends(get_db)):
+    """FR-115: Row-locked last-use voucher reservation, by staff of the voucher's shop. Checkout does not call this yet."""
     v = await lock(db, Voucher, voucher_id, "Voucher")
+    user.require(v.shop_id, None, "loyalty", "update", "Voucher")
+    order = await _shop_order(db, body.order_id, v.shop_id)
     if v.used_count + v.held_count >= v.max_uses:
         raise conflict("VOUCHER_QUOTA_EXHAUSTED", "No remaining uses for this voucher")
     v.held_count += 1
     v.version += 1
-    red = VoucherRedemption(voucher_id=v.id, order_id=body.order_id, buyer_ref=body.buyer_ref, discount_amount=body.discount_amount, state="HELD")
+    red = VoucherRedemption(voucher_id=v.id, order_id=order.id, buyer_ref=order.buyer_ref, discount_amount=body.discount_amount, state="HELD")
     db.add(red)
     await db.flush()
     await db.commit()
@@ -314,12 +342,13 @@ async def reserve_voucher(voucher_id: uuid.UUID, body: VoucherReserveIn, db: Asy
 
 
 @router.post("/vouchers/redemptions/{redemption_id}/release")
-async def release_voucher_redemption(redemption_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def release_voucher_redemption(redemption_id: uuid.UUID, user: CurrentUser = Depends(require_permission("loyalty", "update")), db: AsyncSession = Depends(get_db)):
     """FR-116: Restore one voucher use exactly once when an unpaid checkout expires or cancels."""
     red = await lock(db, VoucherRedemption, redemption_id, "VoucherRedemption")
+    v = await lock(db, Voucher, red.voucher_id, "Voucher")
+    user.require(v.shop_id, None, "loyalty", "update", "VoucherRedemption")
     if red.state != "HELD":
         return ok({"redemption_id": str(red.id), "state": red.state, "idempotent": True})
-    v = await lock(db, Voucher, red.voucher_id, "Voucher")
     v.held_count = max(0, v.held_count - 1)
     v.version += 1
     red.state = "RELEASED"
@@ -328,12 +357,13 @@ async def release_voucher_redemption(redemption_id: uuid.UUID, db: AsyncSession 
 
 
 @router.post("/vouchers/redemptions/{redemption_id}/finalize")
-async def finalize_voucher_redemption(redemption_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def finalize_voucher_redemption(redemption_id: uuid.UUID, user: CurrentUser = Depends(require_permission("loyalty", "update")), db: AsyncSession = Depends(get_db)):
     """FR-116: Convert held voucher use to finalized consumption."""
     red = await lock(db, VoucherRedemption, redemption_id, "VoucherRedemption")
+    v = await lock(db, Voucher, red.voucher_id, "Voucher")
+    user.require(v.shop_id, None, "loyalty", "update", "VoucherRedemption")
     if red.state != "HELD":
         return ok({"redemption_id": str(red.id), "state": red.state, "idempotent": True})
-    v = await lock(db, Voucher, red.voucher_id, "Voucher")
     v.held_count = max(0, v.held_count - 1)
     v.used_count += 1
     v.version += 1

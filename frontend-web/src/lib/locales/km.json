@@ -946,5 +946,9 @@
   "Start Hour (0-23)": "ម៉ោងចាប់ផ្តើម (0-23)",
   "End Hour (1-24)": "ម៉ោងបញ្ចប់ (1-24)",
   "Min": "អប្បបរមា",
-  "left": "នៅសល់"
+  "left": "នៅសល់",
+  "Guest": "ភ្ញៀវ",
+  "Verified customer": "អតិថិជនបានផ្ទៀងផ្ទាត់",
+  "Verify your phone to redeem a receipt": "សូមផ្ទៀងផ្ទាត់លេខទូរសព្ទ ដើម្បីប្តូរយកពិន្ទុពីបង្កាន់ដៃ",
+  "Verify your phone or buy from this shop before writing a review": "សូមផ្ទៀងផ្ទាត់លេខទូរសព្ទ ឬទិញពីហាងនេះ មុនពេលសរសេរការវាយតម្លៃ"
 }

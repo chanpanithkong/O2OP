@@ -338,5 +338,9 @@
   "Start Hour (0-23)": "开始小时 (0-23)",
   "End Hour (1-24)": "结束小时 (1-24)",
   "Min": "满",
-  "left": "份剩余"
+  "left": "份剩余",
+  "Guest": "访客",
+  "Verified customer": "已验证顾客",
+  "Verify your phone to redeem a receipt": "请先验证手机号再兑换收据",
+  "Verify your phone or buy from this shop before writing a review": "请先验证手机号或在本店消费后再写评价"
 }

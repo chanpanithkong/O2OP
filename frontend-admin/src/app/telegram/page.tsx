@@ -30,7 +30,7 @@ interface BotStatus {
 export default function TelegramPage() {
   const { tr, can, branches, activeBranchId } = useAuth();
   const canViewBindings = can("telegram", "view");
-  const canCreateBindings = can("telegram", "create");
+  const canSetUpBot = can("settings", "manage"); // one bot serves every shop
   const bindings = useData<BindingRow[]>(canViewBindings ? "/telegram/bindings" : null, 20000);
   const botStatus = useData<BotStatus>("/telegram/bot/status", 60000);
 
@@ -145,16 +145,16 @@ export default function TelegramPage() {
                 value={publicHttpsUrl}
                 onChange={(e) => setPublicHttpsUrl(e.target.value)}
                 placeholder={tr("https://shop.yourdomain.com")}
-                disabled={!canCreateBindings}
+                disabled={!canSetUpBot}
               />
             </label>
             <label className="text-xs font-medium text-muted-foreground">
               {tr("Mini App Menu Button")}
-              <Input value={menuBtnText} onChange={(e) => setMenuBtnText(e.target.value)} disabled={!canCreateBindings} />
+              <Input value={menuBtnText} onChange={(e) => setMenuBtnText(e.target.value)} disabled={!canSetUpBot} />
             </label>
           </div>
 
-          {can("telegram", "create") && (
+          {canSetUpBot && (
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="secondary" disabled={webhookBusy} onClick={() => configureWebhook(true)}>
                 {tr("Validate Dry-Run")}

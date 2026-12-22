@@ -12,7 +12,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -25,11 +25,11 @@ from app.models.delivery import DeliveryZone
 from app.models.loyalty import LoyaltyWallet, Voucher
 from app.models.merchant import Merchant, Outlet, Shop
 from app.models.money import Payment, Refund, Shift
-from app.models.orders import Order, TaxLine
+from app.models.orders import Order, OrderLine, TaxLine
 from app.models.reporting import ReportRun
 from app.models.settlement import CodEntry, JournalLine, SettlementBatch
 from app.models.stock import Balance
-from app.models.telegram import TelegramMessage
+from app.models.telegram import BotBinding, TelegramMessage
 from app.schemas.common import ok
 from app.services import clock
 from app.services.common import record_audit_log
@@ -69,14 +69,26 @@ class ReportCreateIn(BaseModel):
     currency: Optional[str] = None
 
 
-async def _compute_report(db: AsyncSession, rtype: str, outlet_id: Optional[uuid.UUID], shop_id: Optional[uuid.UUID], date_from: Optional[datetime], date_to: Optional[datetime]) -> tuple[List[str], List[List[Any]]]:
+async def _compute_report(db: AsyncSession, user: CurrentUser, rtype: str, outlet_id: Optional[uuid.UUID], shop_id: Optional[uuid.UUID], date_from: Optional[datetime], date_to: Optional[datetime]) -> tuple[List[str], List[List[Any]]]:
+    """Rows of the caller's own shops and outlets only. An outlet always comes with its shop_id."""
     rt = rtype.upper()
-    if rt == "SALES_BY_CHANNEL":
-        stmt = select(Order).where(Order.fulfillment.notin_(("CANCELLED", "REJECTED", "EXPIRED")))
-        if outlet_id:
-            stmt = stmt.where(Order.outlet_id == outlet_id)
+    outlets = select(Outlet.id).where(user.outlet_filter(Outlet, "reports", "create"))
+    if shop_id:
+        outlets = outlets.where(Outlet.shop_id == shop_id)
+    if outlet_id:
+        outlets = outlets.where(Outlet.id == outlet_id)
+
+    def of_shop(shop_col, outlet_col=None):
+        """Records that belong to a shop rather than an outlet; an outlet report keeps the shop's records that name no outlet."""
+        cond = user.record_filter(shop_col, outlet_col, "reports", "create")
         if shop_id:
-            stmt = stmt.where(Order.shop_id == shop_id)
+            cond = and_(cond, shop_col == shop_id)
+        if outlet_id and outlet_col is not None:
+            cond = and_(cond, or_(outlet_col == outlet_id, outlet_col.is_(None)))
+        return cond
+
+    if rt == "SALES_BY_CHANNEL":
+        stmt = select(Order).where(Order.outlet_id.in_(outlets), Order.fulfillment.notin_(("CANCELLED", "REJECTED", "EXPIRED")))
         if date_from:
             stmt = stmt.where(Order.placed_at >= date_from)
         if date_to:
@@ -96,9 +108,7 @@ async def _compute_report(db: AsyncSession, rtype: str, outlet_id: Optional[uuid
         return headers, rows
 
     if rt == "ORDER_FUNNEL":
-        stmt = select(Order)
-        if outlet_id:
-            stmt = stmt.where(Order.outlet_id == outlet_id)
+        stmt = select(Order).where(Order.outlet_id.in_(outlets))
         orders = (await db.execute(stmt)).scalars().all()
         buckets: Dict[tuple, int] = {}
         for o in orders:
@@ -107,9 +117,7 @@ async def _compute_report(db: AsyncSession, rtype: str, outlet_id: Optional[uuid
         return ["Source", "Mode", "Fulfillment", "Count"], [[k[0], k[1], k[2], v] for k, v in buckets.items()]
 
     if rt == "STOCK_EXCEPTIONS":
-        stmt = select(Balance)
-        if outlet_id:
-            stmt = stmt.where(Balance.outlet_id == outlet_id)
+        stmt = select(Balance).where(Balance.outlet_id.in_(outlets))
         bals = (await db.execute(stmt)).scalars().all()
         headers = ["Outlet ID", "SKU ID", "On Hand", "Held", "Blocked", "ATP", "Low Threshold", "Status"]
         rows = []
@@ -120,8 +128,8 @@ async def _compute_report(db: AsyncSession, rtype: str, outlet_id: Optional[uuid
         return headers, rows
 
     if rt == "SETTLEMENT_RECON":
-        cods = (await db.execute(select(CodEntry))).scalars().all()
-        sets = (await db.execute(select(SettlementBatch))).scalars().all()
+        cods = (await db.execute(select(CodEntry).where(CodEntry.outlet_id.in_(outlets)))).scalars().all()
+        sets = (await db.execute(select(SettlementBatch).where(of_shop(SettlementBatch.shop_id, SettlementBatch.outlet_id)))).scalars().all()
         headers = ["Type", "Reference", "Currency", "Gross / Due", "Remitted / Credit", "Variance / Remaining", "State"]
         rows = [
             ["RIDER_COD", str(c.order_id), c.currency, show(c.collected, c.currency), show(c.remitted, c.currency), show(max(Decimal(0), c.collected - c.remitted), c.currency), c.state]
@@ -133,31 +141,32 @@ async def _compute_report(db: AsyncSession, rtype: str, outlet_id: Optional[uuid
         return headers, rows
 
     if rt == "DAILY_SALES_TAX":
-        tlines = (await db.execute(select(TaxLine).order_by(TaxLine.created_at.desc()).limit(500))).scalars().all()
+        own = select(TaxLine).join(OrderLine, OrderLine.id == TaxLine.order_line_id).join(Order, Order.id == OrderLine.order_id).where(Order.outlet_id.in_(outlets))
+        tlines = (await db.execute(own.order_by(TaxLine.created_at.desc()).limit(500))).scalars().all()
         headers = ["Source ID", "Tax Code", "Rate %", "Inclusive", "Basis", "Tax Amount", "Currency"]
         rows = [[t.event_ref, t.code, str(t.rate), "YES" if t.inclusive else "NO", show(t.basis, t.currency), show(t.amount, t.currency), t.currency] for t in tlines]
         return headers, rows
 
     if rt == "ZONE_PERFORMANCE":
-        zones = (await db.execute(select(DeliveryZone).order_by(DeliveryZone.priority))).scalars().all()
+        zones = (await db.execute(select(DeliveryZone).where(DeliveryZone.outlet_id.in_(outlets)).order_by(DeliveryZone.priority))).scalars().all()
         headers = ["Zone Code", "Name (EN)", "Khan", "Strategy", "Fee", "Currency", "Revision", "Active"]
         rows = [[z.code, z.name_en, z.khan, z.strategy, show(z.fee, z.currency), z.currency, z.revision, "YES" if z.active else "NO"] for z in zones]
         return headers, rows
 
     if rt == "RECEIVABLE_AGING":
-        recs = (await db.execute(select(Receivable).order_by(Receivable.due_date))).scalars().all()
+        recs = (await db.execute(select(Receivable).join(BusinessAccount, BusinessAccount.id == Receivable.account_id).where(of_shop(BusinessAccount.shop_id)).order_by(Receivable.due_date))).scalars().all()
         headers = ["Invoice No", "Account ID", "Currency", "Original", "Paid", "Remaining", "Due Date", "State"]
         rows = [[r.invoice_no, str(r.account_id), r.currency, show(r.original_amount, r.currency), show(r.paid_amount, r.currency), show(r.original_amount - r.paid_amount, r.currency), r.due_date.isoformat(), r.state] for r in recs]
         return headers, rows
 
     if rt == "REWARDS_LIABILITY":
-        ws = (await db.execute(select(LoyaltyWallet))).scalars().all()
+        ws = (await db.execute(select(LoyaltyWallet).where(of_shop(LoyaltyWallet.shop_id)))).scalars().all()
         headers = ["Wallet ID", "Shop ID", "Buyer Ref", "Available Points", "Held Points", "Debt Points"]
         rows = [[str(w.id), str(w.shop_id), w.buyer_ref, w.available, w.held, w.debt] for w in ws]
         return headers, rows
 
     # TELEGRAM_DELIVERY
-    msgs = (await db.execute(select(TelegramMessage).order_by(TelegramMessage.created_at.desc()).limit(200))).scalars().all()
+    msgs = (await db.execute(select(TelegramMessage).join(BotBinding, BotBinding.id == TelegramMessage.binding_id).where(of_shop(BotBinding.shop_id, BotBinding.outlet_id)).order_by(TelegramMessage.created_at.desc()).limit(200))).scalars().all()
     headers = ["Message ID", "Order ID", "Purpose", "Event Rev", "State", "Sent At"]
     rows = [[str(m.id), str(m.order_id or ""), m.purpose, m.event_rev, m.state, m.sent_at.isoformat() if m.sent_at else ""] for m in msgs]
     return headers, rows
@@ -182,19 +191,33 @@ async def list_reports(user: CurrentUser = Depends(require_permission("reports",
 async def create_report_run(body: ReportCreateIn, user: CurrentUser = Depends(require_permission("reports", "create")), db: AsyncSession = Depends(get_db)):
     """API-060 / FR-125..FR-135: Generate a frozen scoped report run."""
     now = clock.now()
-    headers, rows = await _compute_report(db, body.report_type, body.outlet_id, body.shop_id, body.date_from, body.date_to)
+    shop_id = body.shop_id
+    if body.outlet_id:
+        outlet = await db.get(Outlet, body.outlet_id)
+        if not outlet or (shop_id and outlet.shop_id != shop_id):
+            raise not_found("Outlet")
+        user.require(outlet.shop_id, outlet.id, "reports", "create", "Outlet")
+        shop_id = outlet.shop_id
+    # The duties this report rests on. They are checked again at download (FR-133).
+    scope = sorted({
+        (str(d.shop_id), str(d.outlet_id or "")) for d in user.duties
+        if d.perms.get("reports", {}).get("can_create") and shop_id in (None, d.shop_id) and (not body.outlet_id or d.covers(shop_id, body.outlet_id))
+    })
+    if shop_id and not scope:
+        raise not_found("Shop")
+    headers, rows = await _compute_report(db, user, body.report_type, body.outlet_id, shop_id, body.date_from, body.date_to)
     snapshot = {"headers": headers, "rows": rows}
     payload_str = json.dumps(snapshot, ensure_ascii=False)
     checksum = hashlib.sha256(payload_str.encode("utf-8")).hexdigest()
 
     run = ReportRun(
-        shop_id=body.shop_id, outlet_id=body.outlet_id, actor_id=user.id, report_type=body.report_type.upper(),
-        format=body.format.lower(), filters={"date_from": body.date_from.isoformat() if body.date_from else None, "date_to": body.date_to.isoformat() if body.date_to else None, "currency": body.currency},
+        shop_id=shop_id, outlet_id=body.outlet_id, actor_id=user.id, report_type=body.report_type.upper(),
+        format=body.format.lower(), filters={"date_from": body.date_from.isoformat() if body.date_from else None, "date_to": body.date_to.isoformat() if body.date_to else None, "currency": body.currency, "scope": scope},
         cutoff=now, state="READY", artifact_ref=payload_str, checksum=checksum, expires_at=now + timedelta(hours=24),
     )
     db.add(run)
     await db.flush()
-    await record_audit_log(db, user_id=user.id, role_code=user.role_code, action="REPORT_CREATE", entity_type="ReportRun", entity_id=str(run.id), shop_id=body.shop_id)
+    await record_audit_log(db, user_id=user.id, role_code=user.role_code, action="REPORT_CREATE", entity_type="ReportRun", entity_id=str(run.id), shop_id=shop_id)
     await db.commit()
     return ok({"id": str(run.id), "report_type": run.report_type, "state": run.state, "row_count": len(rows), "headers": headers, "rows": rows, "cutoff": run.cutoff.isoformat(), "checksum": checksum})
 
@@ -208,14 +231,14 @@ async def download_report(
 ):
     """API-061 / FR-130 / FR-133 / BR-18B: Re-validate current assignments at download time; export UTF-8 CSV or XLSX."""
     run = await db.get(ReportRun, run_id)
-    if not run:
+    if not run or run.actor_id != user.id:
         raise not_found("ReportRun")
     if run.expires_at and run.expires_at < clock.now():
         raise forbidden("Report export link has expired")
-    # FR-133: Verify current user still holds active duty for the report's shop (if scoped)
-    if run.shop_id and user.role_code != "SUPER_ADMIN":
-        if not any(d.shop_id == run.shop_id for d in user.duties):
-            raise forbidden("You no longer hold an active assignment for this report scope")
+    # FR-133: every duty the rows came from must still be held. Runs without a stored scope predate shop limits.
+    scope = (run.filters or {}).get("scope")
+    if scope is None or not all(user.allowed(uuid.UUID(s), uuid.UUID(o) if o else None, "reports", "export") for s, o in scope):
+        raise forbidden("You no longer hold an active assignment for this report scope")
 
     data = json.loads(run.artifact_ref or '{"headers":[],"rows":[]}')
     headers, rows = data.get("headers", []), data.get("rows", [])

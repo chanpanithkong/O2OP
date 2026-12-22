@@ -40,6 +40,15 @@ def _acc_out(a: BusinessAccount) -> Dict[str, Any]:
     }
 
 
+async def _account(db: AsyncSession, user: CurrentUser, account_id: uuid.UUID, action: str, outlet_id: Optional[uuid.UUID] = None, what: str = "BusinessAccount") -> BusinessAccount:
+    """The account, if the caller's duty covers its shop; otherwise the record they asked for does not exist for them."""
+    acc = await db.get(BusinessAccount, account_id)
+    if not acc:
+        raise not_found(what)
+    user.require(acc.shop_id, outlet_id, "b2b", action, what)
+    return acc
+
+
 class AccountIn(BaseModel):
     shop_id: uuid.UUID
     company_name: str = Field(min_length=2, max_length=120)
@@ -93,7 +102,7 @@ class AllocationIn(BaseModel):
 
 @router.get("/business/accounts")
 async def list_accounts(user: CurrentUser = Depends(require_permission("b2b", "view")), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(BusinessAccount).order_by(BusinessAccount.created_at.desc()))).scalars().all()
+    rows = (await db.execute(select(BusinessAccount).where(user.record_filter(BusinessAccount.shop_id, None, "b2b")).order_by(BusinessAccount.created_at.desc()))).scalars().all()
     return ok([_acc_out(a) for a in rows])
 
 
@@ -103,6 +112,7 @@ async def create_account(body: AccountIn, user: CurrentUser = Depends(require_pe
     shop = await db.get(Shop, body.shop_id)
     if not shop:
         raise not_found("Shop")
+    user.require(shop.id, None, "b2b", "create", "Shop")
     now = clock.now()
     acc = BusinessAccount(
         shop_id=body.shop_id, company_name=body.company_name.strip(), registration_no=body.registration_no.strip(),
@@ -120,9 +130,7 @@ async def create_account(body: AccountIn, user: CurrentUser = Depends(require_pe
 
 @router.post("/business/accounts/{account_id}/members", status_code=201)
 async def add_member(account_id: uuid.UUID, body: MemberIn, user: CurrentUser = Depends(require_permission("b2b", "update")), db: AsyncSession = Depends(get_db)):
-    acc = await db.get(BusinessAccount, account_id)
-    if not acc:
-        raise not_found("BusinessAccount")
+    acc = await _account(db, user, account_id, "update")
     m = CompanyMember(account_id=account_id, identity_ref=body.identity_ref.strip(), full_name=body.full_name.strip(), duty=body.duty.upper(), spend_limit=body.spend_limit)
     db.add(m)
     await db.flush()
@@ -132,11 +140,9 @@ async def add_member(account_id: uuid.UUID, body: MemberIn, user: CurrentUser = 
 
 @router.post("/business/accounts/{account_id}/contract-prices", status_code=201)
 async def add_contract_price(account_id: uuid.UUID, body: ContractPriceIn, user: CurrentUser = Depends(require_permission("b2b", "update")), db: AsyncSession = Depends(get_db)):
-    acc = await db.get(BusinessAccount, account_id)
-    if not acc:
-        raise not_found("BusinessAccount")
+    acc = await _account(db, user, account_id, "update")
     sku = await db.get(Sku, body.sku_id)
-    if not sku:
+    if not sku or sku.shop_id != acc.shop_id:
         raise not_found("Sku")
     cp = ContractPrice(
         account_id=account_id, sku_id=body.sku_id, min_cases=body.min_cases, units_per_case=body.units_per_case,
@@ -156,10 +162,8 @@ async def get_contract_prices(
     db: AsyncSession = Depends(get_db),
 ):
     """FR-049: Restricted price lists — consumers without membership cannot read company rates."""
-    acc = await db.get(BusinessAccount, account_id)
-    if not acc:
-        raise not_found("BusinessAccount")
-    if identity_ref and not user.has_permission("b2b", "manage"):
+    acc = await _account(db, user, account_id, "view")
+    if identity_ref and not user.allowed(acc.shop_id, None, "b2b", "manage"):
         member = (await db.execute(select(CompanyMember).where(CompanyMember.account_id == account_id, CompanyMember.identity_ref == identity_ref, CompanyMember.active == True))).scalar_one_or_none()  # noqa: E712
         if not member:
             raise forbidden("Company contract prices are restricted to verified account members")
@@ -172,7 +176,8 @@ async def get_contract_prices(
 
 @router.get("/business/purchase-orders")
 async def list_pos(account_id: Optional[uuid.UUID] = None, user: CurrentUser = Depends(require_permission("b2b", "view")), db: AsyncSession = Depends(get_db)):
-    stmt = select(PurchaseOrder).order_by(PurchaseOrder.created_at.desc())
+    mine = user.record_filter(BusinessAccount.shop_id, PurchaseOrder.outlet_id, "b2b")
+    stmt = select(PurchaseOrder).join(BusinessAccount, BusinessAccount.id == PurchaseOrder.account_id).where(mine).order_by(PurchaseOrder.created_at.desc())
     if account_id:
         stmt = stmt.where(PurchaseOrder.account_id == account_id)
     rows = (await db.execute(stmt.limit(100))).scalars().all()
@@ -190,11 +195,12 @@ async def list_pos(account_id: Optional[uuid.UUID] = None, user: CurrentUser = D
 @router.post("/business/purchase-orders", status_code=201)
 async def create_po(body: PoIn, user: CurrentUser = Depends(require_permission("b2b", "create")), db: AsyncSession = Depends(get_db)):
     """API-056: Validate case minimums, base-unit conversion, stock ATP, and spend ceiling (FR-050, FR-051)."""
+    await _account(db, user, body.account_id, "create", body.outlet_id)
     acc = await lock(db, BusinessAccount, body.account_id, "BusinessAccount")
     if acc.state != "ACTIVE":
         raise conflict("ACCOUNT_NOT_ACTIVE", "Business account must be active to place purchase orders")
     outlet = await db.get(Outlet, body.outlet_id)
-    if not outlet:
+    if not outlet or outlet.shop_id != acc.shop_id:
         raise not_found("Outlet")
 
     req_ref = body.requester_ref or f"user:{user.id}"
@@ -251,6 +257,7 @@ async def create_po(body: PoIn, user: CurrentUser = Depends(require_permission("
 async def approve_po(po_id: uuid.UUID, body: PoApproveIn, user: CurrentUser = Depends(require_permission("b2b", "approve")), db: AsyncSession = Depends(get_db)):
     """API-057: Independent approver validates revision hash and atomically locks trade credit (FR-051, FR-052, BR-08A)."""
     po = await lock(db, PurchaseOrder, po_id, "PurchaseOrder")
+    await _account(db, user, po.account_id, "approve", po.outlet_id, "PurchaseOrder")
     if po.state != "PENDING_APPROVAL":
         raise conflict("PO_NOT_PENDING", f"Purchase order is already {po.state}")
     approver_ref = body.approver_ref or f"user:{user.id}"
@@ -282,11 +289,12 @@ async def approve_po(po_id: uuid.UUID, body: PoApproveIn, user: CurrentUser = De
 async def fulfill_po(po_id: uuid.UUID, user: CurrentUser = Depends(require_permission("b2b", "update")), db: AsyncSession = Depends(get_db)):
     """FR-131: Convert approved business commitment to Receivable without double counting credit."""
     po = await lock(db, PurchaseOrder, po_id, "PurchaseOrder")
+    await _account(db, user, po.account_id, "update", po.outlet_id, "PurchaseOrder")
     if po.state != "APPROVED":
         raise conflict("PO_NOT_APPROVED", "Only APPROVED purchase orders can be fulfilled into receivables")
     acc = await lock(db, BusinessAccount, po.account_id, "BusinessAccount")
     now = clock.now()
-    inv_no = await next_daily_number(db, f"B2B-{acc.id.hex[:12]}", "INV-B2B", "Asia/Phnom_Penh")
+    inv_no = await next_daily_number(db, f"B2B-{acc.id.hex[:12]}", f"INV-B2B-{acc.id.hex[:8].upper()}", "Asia/Phnom_Penh")
     rec = Receivable(
         account_id=acc.id, order_id=po.order_id, invoice_no=inv_no, currency=po.currency,
         original_amount=po.total_amount, paid_amount=Decimal(0), issued_at=now,
@@ -307,7 +315,8 @@ async def fulfill_po(po_id: uuid.UUID, user: CurrentUser = Depends(require_permi
 
 @router.get("/receivables")
 async def list_receivables(account_id: Optional[uuid.UUID] = None, user: CurrentUser = Depends(require_permission("b2b", "view")), db: AsyncSession = Depends(get_db)):
-    stmt = select(Receivable).order_by(Receivable.issued_at.desc())
+    mine = user.record_filter(BusinessAccount.shop_id, None, "b2b")
+    stmt = select(Receivable).join(BusinessAccount, BusinessAccount.id == Receivable.account_id).where(mine).order_by(Receivable.issued_at.desc())
     if account_id:
         stmt = stmt.where(Receivable.account_id == account_id)
     rows = (await db.execute(stmt.limit(100))).scalars().all()
@@ -325,6 +334,7 @@ async def list_receivables(account_id: Optional[uuid.UUID] = None, user: Current
 async def allocate_receivable(receivable_id: uuid.UUID, body: AllocationIn, user: CurrentUser = Depends(require_permission("b2b", "approve")), db: AsyncSession = Depends(get_db)):
     """API-058 / FR-132: Allocate partial or full company receipt to a receivable and release trade credit."""
     rec = await lock(db, Receivable, receivable_id, "Receivable")
+    await _account(db, user, rec.account_id, "approve", what="Receivable")
     remaining = rec.original_amount - rec.paid_amount
     if body.amount > remaining:
         raise conflict("ALLOCATION_EXCEEDS_DUE", f"Allocation {body.amount} exceeds remaining receivable {remaining}")
@@ -358,9 +368,7 @@ async def get_statement(
     db: AsyncSession = Depends(get_db),
 ):
     """API-059 / FR-132: Statement by period (opening + billed - paid = closing)."""
-    acc = await db.get(BusinessAccount, account_id)
-    if not acc:
-        raise not_found("BusinessAccount")
+    acc = await _account(db, user, account_id, "view")
     now = clock.now()
     p_from = period_from or (now - timedelta(days=30))
     p_to = period_to or (now + timedelta(seconds=1))

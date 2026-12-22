@@ -12,6 +12,8 @@ from app.models.merchant import Outlet, Shop
 from app.models.orders import Order
 from app.models.money import Shift, Terminal
 from app.services import clock
+from tests.helpers import API, code as error_code, good, guest, new_item, place
+from tests.test_at_setup import new_owner, new_shop, phone_buyer
 
 
 async def _login(client: AsyncClient, username: str, password: str) -> dict:
@@ -223,15 +225,18 @@ async def test_m16_loyalty_wallets_claims_and_vouchers(client: AsyncClient):
         shop = (await db_session.execute(select(Shop).where(Shop.slug == "chan-cafe"))).scalar_one()
         pp = (await db_session.execute(select(Outlet).where(Outlet.code == "PP01"))).scalar_one()
 
+    buyer_h, buyer = await phone_buyer(client, "012 160 001")
+    buyer_ref = f"id:{buyer['subject_id']}"
+
     # Bind wallet
-    r = await client.post("/api/v1/wallets", json={"shop_id": str(shop.id), "buyer_ref": "buyer:loyal1", "consent": True})
+    r = await client.post("/api/v1/wallets", headers=buyer_h, json={"shop_id": str(shop.id), "consent": True})
     assert r.status_code == 201
     wid = r.json()["data"]["id"]
 
     # Paid & completed order
     ord_row = Order(
         id=uuid.uuid4(), shop_id=shop.id, outlet_id=pp.id, public_no=f"PP01-LOY-{uuid.uuid4().hex[:6]}",
-        buyer_ref="buyer:loyal1", source="WEB", mode="PICKUP", currency="KHR", tender="KHQR",
+        buyer_ref=buyer_ref, source="WEB", mode="PICKUP", currency="KHR", tender="KHQR",
         gross=Decimal("18000"), discount=Decimal(0), tax=Decimal(0), total=Decimal("18000"),
         pay_state="VERIFIED", fulfillment="COMPLETED", placed_at=clock.now(),
     )
@@ -250,18 +255,18 @@ async def test_m16_loyalty_wallets_claims_and_vouchers(client: AsyncClient):
     assert r.json()["data"]["wallet"]["available"] == 15
 
     # FR-113: Hold 10 points succeeds; second hold of 10 points conflicts (only 5 left)
-    r = await client.post(f"/api/v1/wallets/{wid}/hold", json={"points": 10, "event_key": f"hold1:{wid}"})
+    r = await client.post(f"/api/v1/wallets/{wid}/hold", headers=buyer_h, json={"points": 10, "event_key": f"hold1:{wid}"})
     assert r.status_code == 200
-    r = await client.post(f"/api/v1/wallets/{wid}/hold", json={"points": 10, "event_key": f"hold2:{wid}"})
+    r = await client.post(f"/api/v1/wallets/{wid}/hold", headers=buyer_h, json={"points": 10, "event_key": f"hold2:{wid}"})
     assert r.status_code == 409
 
     # FR-110: Single-owner guest receipt claim
     r = await client.post("/api/v1/receipt-claims", headers=owner_h, json={"shop_id": str(shop.id), "order_id": str(ord_row.id), "eligible_amount": "12000"})
     assert r.status_code == 201
     code = r.json()["data"]["claim_code"]
-    r = await client.post("/api/v1/receipt-claims/redeem", json={"claim_code": code, "buyer_ref": "buyer:winner"})
+    r = await client.post("/api/v1/receipt-claims/redeem", headers=buyer_h, json={"claim_code": code})
     assert r.status_code == 200
-    r = await client.post("/api/v1/receipt-claims/redeem", json={"claim_code": code, "buyer_ref": "buyer:loser"})
+    r = await client.post("/api/v1/receipt-claims/redeem", headers=(await phone_buyer(client, "012 160 002"))[0], json={"claim_code": code})
     assert r.status_code == 409
 
     # FR-114..FR-116: Voucher validation, exclusive check, last-use reserve & release
@@ -276,14 +281,14 @@ async def test_m16_loyalty_wallets_claims_and_vouchers(client: AsyncClient):
     assert r.json()["data"]["eligible"] is False
     assert r.json()["data"]["reason"] == "EXCLUSIVE_NO_STACKING"
 
-    r = await client.post(f"/api/v1/vouchers/{vid}/reserve", json={"order_id": str(ord_row.id), "buyer_ref": "buyer:1", "discount_amount": "2000"})
+    r = await client.post(f"/api/v1/vouchers/{vid}/reserve", headers=owner_h, json={"order_id": str(ord_row.id), "discount_amount": "2000"})
     assert r.status_code == 200
     red_id = r.json()["data"]["redemption_id"]
     # Second reservation fails because max_uses=1
-    r = await client.post(f"/api/v1/vouchers/{vid}/reserve", json={"order_id": str(uuid.uuid4()), "buyer_ref": "buyer:2", "discount_amount": "2000"})
+    r = await client.post(f"/api/v1/vouchers/{vid}/reserve", headers=owner_h, json={"order_id": str(ord_row.id), "discount_amount": "2000"})
     assert r.status_code == 409
     # Release restores the 1 use
-    r = await client.post(f"/api/v1/vouchers/redemptions/{red_id}/release")
+    r = await client.post(f"/api/v1/vouchers/redemptions/{red_id}/release", headers=owner_h)
     assert r.status_code == 200
     assert r.json()["data"]["remaining_uses"] == 1
 
@@ -417,21 +422,228 @@ async def test_partner_integrations_config_and_health(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_customer_self_service_portal(client: AsyncClient):
     """Customer Self-Service Portal (/account): overview, save & delete delivery addresses."""
-    buyer = f"buyer:portal-{uuid.uuid4().hex[:6]}"
-    r = await client.post("/api/v1/customer/addresses", json={
-        "buyer_ref": buyer, "latitude": 11.565, "longitude": 104.925, "landmark": "Wat Phnom Gate 2", "contact_phone": "+85512999888",
+    who = await guest(client)
+    r = await client.post("/api/v1/customer/addresses", headers=who, json={
+        "latitude": 11.565, "longitude": 104.925, "landmark": "Wat Phnom Gate 2", "contact_phone": "+85512999888",
     })
     assert r.status_code == 201, r.text
     addr_id = r.json()["data"]["id"]
 
-    ov = await client.get(f"/api/v1/customer/overview?buyer_ref={buyer}")
+    ov = await client.get("/api/v1/customer/overview", headers=who)
     assert ov.status_code == 200, ov.text
     assert len(ov.json()["data"]["addresses"]) == 1
     assert ov.json()["data"]["addresses"][0]["landmark"] == "Wat Phnom Gate 2"
 
-    dl = await client.delete(f"/api/v1/customer/addresses/{addr_id}?buyer_ref={buyer}")
+    dl = await client.delete(f"/api/v1/customer/addresses/{addr_id}", headers=who)
     assert dl.status_code == 200
     assert dl.json()["data"]["deleted"] is True
+
+
+@pytest.mark.asyncio
+async def test_customer_data_belongs_to_the_session(client: AsyncClient):
+    """NFR-013, NFR-014: naming somebody else's reference gives nothing; only the session decides whose records are shown."""
+    mine_h, mine = await phone_buyer(client, "012 160 003")
+    ref, other = f"id:{mine['subject_id']}", await guest(client)
+    pin = {"latitude": 11.565, "longitude": 104.925, "landmark": "Private gate"}
+    addr = good(await client.post(f"{API}/customer/addresses", headers=mine_h, json=pin), 201)["id"]
+
+    # No session at all
+    assert (await client.get(f"{API}/customer/overview", params={"buyer_ref": ref})).status_code == 401
+    assert (await client.post(f"{API}/customer/addresses", json={**pin, "buyer_ref": ref})).status_code == 401
+    assert (await client.delete(f"{API}/customer/addresses/{addr}", params={"buyer_ref": ref})).status_code == 401
+
+    # Another session that names my reference
+    assert good(await client.get(f"{API}/customer/overview", headers=other, params={"buyer_ref": ref}))["addresses"] == []
+    good(await client.post(f"{API}/customer/addresses", headers=other, json={**pin, "buyer_ref": ref, "landmark": "Planted"}), 201)
+    assert (await client.delete(f"{API}/customer/addresses/{addr}", headers=other, params={"buyer_ref": ref})).status_code == 404
+
+    seen = good(await client.get(f"{API}/customer/overview", headers=mine_h))
+    assert seen["verified"] is True and [a["landmark"] for a in seen["addresses"]] == ["Private gate"]
+
+    # A real order shows up for its owner, with its item count, and for nobody else
+    _, order = await place(client, [((await new_item(client))["sku_id"], 1)], who=mine_h)
+    assert [(o["id"], o["item_count"]) for o in good(await client.get(f"{API}/customer/overview", headers=mine_h))["orders"]] == [(order["order_id"], 1)]
+    assert good(await client.get(f"{API}/customer/overview", headers=other, params={"buyer_ref": ref}))["orders"] == []
+
+
+@pytest.mark.asyncio
+async def test_loyalty_needs_the_right_login(client: AsyncClient):
+    """FR-109, FR-110, FR-113, FR-115, FR-116: verified owner for points, shop staff for voucher holds."""
+    owner_h = await _login(client, "owner", "Owner@2026!")
+    async with AsyncSessionLocal() as db_session:
+        shop = (await db_session.execute(select(Shop).where(Shop.slug == "chan-cafe"))).scalar_one()
+        pp = (await db_session.execute(select(Outlet).where(Outlet.code == "PP01"))).scalar_one()
+    a_h, a = await phone_buyer(client, "012 160 004")
+    b_h, _ = await phone_buyer(client, "012 160 005")
+    async with AsyncSessionLocal() as db_session:
+        order = Order(
+            id=uuid.uuid4(), shop_id=shop.id, outlet_id=pp.id, public_no=f"PP01-AUTH-{uuid.uuid4().hex[:6]}", buyer_ref=f"id:{a['subject_id']}", source="WEB",
+            mode="PICKUP", currency="KHR", tender="KHQR", gross=Decimal("18000"), discount=Decimal(0), tax=Decimal(0), total=Decimal("18000"),
+            pay_state="VERIFIED", fulfillment="COMPLETED", placed_at=clock.now(),
+        )
+        db_session.add(order)
+        await db_session.commit()
+
+    # Wallets: nobody, then a guest, then the verified buyer (twice gives the same wallet)
+    body = {"shop_id": str(shop.id), "consent": True, "buyer_ref": "id:someone-else"}
+    assert (await client.post(f"{API}/wallets", json=body)).status_code == 401
+    assert error_code(await client.post(f"{API}/wallets", headers=await guest(client), json=body)) == "VERIFICATION_REQUIRED"
+    w = good(await client.post(f"{API}/wallets", headers=a_h, json=body), 201)
+    assert w["buyer_ref"] == f"id:{a['subject_id']}"
+    assert good(await client.post(f"{API}/wallets", headers=a_h, json=body), 201)["id"] == w["id"]
+    good(await client.post(f"{API}/wallets/{w['id']}/earn", headers=owner_h, json={"order_id": str(order.id), "eligible_merchandise": "18000"}))
+
+    # Holding points: only the owner, only for the owner's order
+    hold = {"points": 5, "event_key": f"auth:{w['id']}"}
+    assert (await client.post(f"{API}/wallets/{w['id']}/hold", json=hold)).status_code == 401
+    assert (await client.post(f"{API}/wallets/{w['id']}/hold", headers=b_h, json=hold)).status_code == 404
+    assert (await client.post(f"{API}/wallets/{w['id']}/hold", headers=a_h, json={**hold, "order_id": str(uuid.uuid4())})).status_code == 404
+    assert good(await client.post(f"{API}/wallets/{w['id']}/hold", headers=a_h, json=hold))["wallet"]["available"] == 13
+
+    # Another buyer cannot replay the owner's event key against their own wallet
+    wb = good(await client.post(f"{API}/wallets", headers=b_h, json=body), 201)
+    assert error_code(await client.post(f"{API}/wallets/{wb['id']}/hold", headers=b_h, json=hold)) == "KEY_CONFLICT"
+
+    # Receipt claims need a verified buyer
+    claim = good(await client.post(f"{API}/receipt-claims", headers=owner_h, json={"shop_id": str(shop.id), "order_id": str(order.id), "eligible_amount": "12000"}), 201)["claim_code"]
+    assert (await client.post(f"{API}/receipt-claims/redeem", json={"claim_code": claim})).status_code == 401
+    assert error_code(await client.post(f"{API}/receipt-claims/redeem", headers=await guest(client), json={"claim_code": claim})) == "VERIFICATION_REQUIRED"
+    assert good(await client.post(f"{API}/receipt-claims/redeem", headers=b_h, json={"claim_code": claim}))["wallet"]["id"] == wb["id"]
+
+    # Voucher holds are for staff who may change loyalty
+    v = good(await client.post(f"{API}/vouchers", headers=owner_h, json={"shop_id": str(shop.id), "code": f"A{uuid.uuid4().hex[:6]}", "title_en": "Auth test", "discount_value": "1000"}), 201)["id"]
+    cashier_h, reserve = await _login(client, "cashier", "Cashier@2026!"), {"order_id": str(order.id), "discount_amount": "1000"}
+    for who, status in (({}, 401), (a_h, 401), (cashier_h, 403)):
+        assert (await client.post(f"{API}/vouchers/{v}/reserve", headers=who, json=reserve)).status_code == status
+    red = good(await client.post(f"{API}/vouchers/{v}/reserve", headers=owner_h, json=reserve))["redemption_id"]
+    for step in ("release", "finalize"):
+        for who, status in (({}, 401), (a_h, 401), (cashier_h, 403)):
+            assert (await client.post(f"{API}/vouchers/redemptions/{red}/{step}", headers=who)).status_code == status
+    assert good(await client.post(f"{API}/vouchers/redemptions/{red}/finalize", headers=owner_h))["used_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_voucher_holds_stay_inside_the_shop(client: AsyncClient):
+    """NFR-013: an owner of another shop cannot use or see this shop's voucher."""
+    owner_h = await _login(client, "owner", "Owner@2026!")
+    async with AsyncSessionLocal() as db_session:
+        shop = (await db_session.execute(select(Shop).where(Shop.slug == "chan-cafe"))).scalar_one()
+    v = good(await client.post(f"{API}/vouchers", headers=owner_h, json={"shop_id": str(shop.id), "code": f"S{uuid.uuid4().hex[:6]}", "title_en": "Scope test", "discount_value": "1000"}), 201)["id"]
+    other_h, _ = await new_owner(client, "012 160 006")
+    await new_shop(client, other_h)
+    r = await client.post(f"{API}/vouchers/{v}/reserve", headers=other_h, json={"order_id": str(uuid.uuid4()), "discount_amount": "0"})
+    assert r.status_code == 404
+
+
+async def _finished_order(shop, outlet, buyer_ref: str, fulfillment: str = "COMPLETED") -> str:
+    async with AsyncSessionLocal() as db_session:
+        row = Order(
+            id=uuid.uuid4(), shop_id=shop.id, outlet_id=outlet.id, public_no=f"PP01-SC-{uuid.uuid4().hex[:6]}", buyer_ref=buyer_ref, source="WEB",
+            mode="PICKUP", currency="KHR", tender="KHQR", gross=Decimal("18000"), discount=Decimal(0), tax=Decimal(0), total=Decimal("18000"),
+            pay_state="VERIFIED", fulfillment=fulfillment, placed_at=clock.now(),
+        )
+        db_session.add(row)
+        await db_session.commit()
+        return str(row.id)
+
+
+@pytest.mark.asyncio
+async def test_loyalty_staff_stay_inside_their_shop(client: AsyncClient):
+    """NFR-013: another shop's owner sees and changes nothing here, and cannot mix this shop's orders into their own records."""
+    owner_h = await _login(client, "owner", "Owner@2026!")
+    async with AsyncSessionLocal() as db_session:
+        shop = (await db_session.execute(select(Shop).where(Shop.slug == "chan-cafe"))).scalar_one()
+        pp = (await db_session.execute(select(Outlet).where(Outlet.code == "PP01"))).scalar_one()
+    other_h, _ = await new_owner(client, "012 160 010")
+    other_shop = (await new_shop(client, other_h))["shop"]["id"]
+    buyer_h, buyer = await phone_buyer(client, "012 160 011")
+    order = await _finished_order(shop, pp, f"id:{buyer['subject_id']}")
+
+    def voucher(shop_id):
+        return {"shop_id": str(shop_id), "code": f"X{uuid.uuid4().hex[:6]}", "title_en": "Scope", "discount_value": "1000"}
+
+    mine = good(await client.post(f"{API}/wallets", headers=buyer_h, json={"shop_id": str(shop.id)}), 201)["id"]
+    theirs = good(await client.post(f"{API}/wallets", headers=buyer_h, json={"shop_id": other_shop}), 201)["id"]
+    v_mine = good(await client.post(f"{API}/vouchers", headers=owner_h, json=voucher(shop.id)), 201)["id"]
+    v_theirs = good(await client.post(f"{API}/vouchers", headers=other_h, json=voucher(other_shop)), 201)["id"]
+
+    # Lists, with and without naming the other shop
+    for path, own, foreign in (("wallets", theirs, mine), ("vouchers", v_theirs, v_mine)):
+        assert [x["id"] for x in good(await client.get(f"{API}/{path}", headers=other_h))] == [own]
+        assert good(await client.get(f"{API}/{path}", headers=other_h, params={"shop_id": str(shop.id)})) == []
+        seen = [x["id"] for x in good(await client.get(f"{API}/{path}", headers=owner_h))]
+        assert foreign in seen and own not in seen
+    cashier_h = await _login(client, "cashier", "Cashier@2026!")
+    assert v_mine in [x["id"] for x in good(await client.get(f"{API}/vouchers", headers=cashier_h))]
+
+    # Actions on the other shop
+    earn = {"order_id": order, "eligible_merchandise": "18000"}
+    reverse = {"order_id": order, "refunded_eligible_amount": "3000", "event_key": f"sc:{order}"}
+    claim = {"order_id": order, "eligible_amount": "12000"}
+    assert (await client.post(f"{API}/wallets/{mine}/earn", headers=other_h, json=earn)).status_code == 404
+    assert (await client.post(f"{API}/wallets/{mine}/reverse", headers=other_h, json=reverse)).status_code == 404
+    assert (await client.post(f"{API}/receipt-claims", headers=other_h, json={**claim, "shop_id": str(shop.id)})).status_code == 404
+    assert (await client.post(f"{API}/vouchers", headers=other_h, json=voucher(shop.id))).status_code == 404
+
+    # Bundle deals use the same duty
+    bundle = {"code": f"B{uuid.uuid4().hex[:6]}", "title_en": "Set", "items_summary": "1x Tea", "bundle_price": "1000", "regular_price": "2000", "shop_id": str(shop.id)}
+    assert (await client.post(f"{API}/promotions/bundles", headers=other_h, json=bundle)).status_code == 404
+    deal = good(await client.post(f"{API}/promotions/bundles", headers=owner_h, json=bundle), 201)["id"]
+    assert (await client.patch(f"{API}/promotions/bundles/{deal}/toggle", headers=other_h)).status_code == 404
+    assert good(await client.get(f"{API}/promotions/bundles", headers=other_h)) == []
+    assert deal in [x["id"] for x in good(await client.get(f"{API}/promotions/bundles", headers=owner_h))]
+
+    # Own shop, but an order of the other shop
+    assert (await client.post(f"{API}/wallets/{theirs}/earn", headers=other_h, json=earn)).status_code == 404
+    assert (await client.post(f"{API}/wallets/{theirs}/reverse", headers=other_h, json=reverse)).status_code == 404
+    assert (await client.post(f"{API}/receipt-claims", headers=other_h, json={**claim, "shop_id": other_shop})).status_code == 404
+
+    # The shop's own owner still can, and one order earns in one wallet only
+    assert good(await client.post(f"{API}/wallets/{mine}/earn", headers=owner_h, json=earn))["earned"] == 18
+    b2_h, _ = await phone_buyer(client, "012 160 012")
+    w2 = good(await client.post(f"{API}/wallets", headers=b2_h, json={"shop_id": str(shop.id)}), 201)["id"]
+    assert error_code(await client.post(f"{API}/wallets/{w2}/earn", headers=owner_h, json=earn)) == "ALREADY_EARNED"
+    assert good(await client.post(f"{API}/wallets/{mine}/reverse", headers=owner_h, json=reverse))["wallet"]["available"] == 15
+
+
+@pytest.mark.asyncio
+async def test_reviews_come_from_the_session(client: AsyncClient):
+    """NFR-014: no anonymous reviews, and the purchase mark cannot be claimed with somebody else's order or reference."""
+    async with AsyncSessionLocal() as db_session:
+        shop = (await db_session.execute(select(Shop).where(Shop.slug == "chan-cafe"))).scalar_one()
+        pp = (await db_session.execute(select(Outlet).where(Outlet.code == "PP01"))).scalar_one()
+    url, body = f"{API}/reviews", {"shop_id": str(shop.id), "buyer_name": "Vanna", "rating": 5, "comment": "Good"}
+    a_h, a = await phone_buyer(client, "012 160 013")
+    b_h, _ = await phone_buyer(client, "012 160 014")
+    ref = f"id:{a['subject_id']}"
+    order = await _finished_order(shop, pp, ref)
+
+    assert (await client.post(url, json={**body, "buyer_ref": ref, "order_id": order})).status_code == 401
+    assert error_code(await client.post(url, headers=await guest(client), json={**body, "buyer_ref": ref})) == "VERIFICATION_REQUIRED"
+    assert (await client.post(url, headers=b_h, json={**body, "buyer_ref": ref, "order_id": order})).status_code == 404
+    assert good(await client.post(url, headers=b_h, json={**body, "buyer_ref": ref}), 201)["verified_purchase"] is False
+
+    waiting = await _finished_order(shop, pp, ref, "PREPARING")
+    assert error_code(await client.post(url, headers=a_h, json={**body, "order_id": waiting})) == "ORDER_NOT_FINISHED"
+    mine = good(await client.post(url, headers=a_h, json={**body, "order_id": order}), 201)
+    assert mine["verified_purchase"] is True
+    assert error_code(await client.post(url, headers=a_h, json={**body, "order_id": order})) == "REVIEW_ALREADY_EXISTS"
+    assert good(await client.post(url, headers=a_h, json=body), 201)["verified_purchase"] is False  # that order is used up
+
+    # A guest who bought here may review without naming the order, once per order
+    g = await guest(client)
+    _, placed = await place(client, [((await new_item(client))["sku_id"], 1)], who=g)
+    assert error_code(await client.post(url, headers=g, json=body)) == "VERIFICATION_REQUIRED"
+    async with AsyncSessionLocal() as db_session:
+        (await db_session.get(Order, uuid.UUID(placed["order_id"]))).fulfillment = "COMPLETED"
+        await db_session.commit()
+    assert good(await client.post(url, headers=g, json=body), 201)["verified_purchase"] is True
+    assert error_code(await client.post(url, headers=g, json=body)) == "VERIFICATION_REQUIRED"
+
+    # Only the reviewed shop replies
+    other_h, _ = await new_owner(client, "012 160 015")
+    await new_shop(client, other_h)
+    assert (await client.post(f"{url}/{mine['id']}/reply", headers=other_h, json={"reply_text": "Not mine"})).status_code == 404
 
 
 @pytest.mark.asyncio
@@ -450,8 +662,8 @@ async def test_multi_merchant_discovery_and_reviews(client: AsyncClient):
     assert all(t["category"] == "Drinks" for t in d["trending"])
 
     # Create review & owner reply
-    r = await client.post("/api/v1/reviews", json={
-        "shop_id": str(shop.id), "buyer_ref": "buyer:rev1", "buyer_name": "Vanna", "rating": 5, "comment": "Super fast delivery!",
+    r = await client.post("/api/v1/reviews", headers=(await phone_buyer(client, "012 160 007"))[0], json={
+        "shop_id": str(shop.id), "buyer_name": "Vanna", "rating": 5, "comment": "Super fast delivery!",
     })
     assert r.status_code == 201, r.text
     rev_id = r.json()["data"]["id"]

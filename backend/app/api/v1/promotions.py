@@ -68,7 +68,7 @@ class BundleIn(BaseModel):
 
 @router.get("/bundles")
 async def list_bundles(user: CurrentUser = Depends(require_permission("loyalty", "view")), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(ComboBundle).order_by(ComboBundle.created_at.desc()).limit(100))).scalars().all()
+    rows = (await db.execute(select(ComboBundle).where(user.shop_filter(ComboBundle.shop_id, "loyalty")).order_by(ComboBundle.created_at.desc()).limit(100))).scalars().all()
     return ok([_out(b) for b in rows])
 
 
@@ -77,6 +77,7 @@ async def create_bundle(body: BundleIn, user: CurrentUser = Depends(require_perm
     shop = await db.get(Shop, body.shop_id)
     if not shop:
         raise not_found("Shop")
+    user.require(shop.id, None, "loyalty", "create", "Shop")
     b = ComboBundle(
         shop_id=shop.id,
         code=body.code.strip().upper(),
@@ -102,6 +103,7 @@ async def toggle_bundle(bundle_id: uuid.UUID, user: CurrentUser = Depends(requir
     b = await db.get(ComboBundle, bundle_id)
     if not b:
         raise not_found("ComboBundle")
+    user.require(b.shop_id, None, "loyalty", "update", "ComboBundle")
     b.active = not b.active
     await db.commit()
     return ok(_out(b))

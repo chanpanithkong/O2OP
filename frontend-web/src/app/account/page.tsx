@@ -5,10 +5,12 @@ import Link from "next/link";
 import { ArrowLeft, Gift, MapPin, Plus, Receipt, RotateCcw, ShoppingBag, Trash2, User } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { apiFetch } from "@/lib/api";
+import { ReceiptSlip } from "@/components/kso";
+import { Modal } from "@/components/ui";
+import { type ReceiptData, buyerFetch, clearBuyer, json, setBuyer } from "@/lib/kso";
 
 interface CustomerOverview {
-  buyer_ref: string;
+  verified: boolean;
   orders: {
     id: string;
     public_no: string;
@@ -36,24 +38,9 @@ interface CustomerOverview {
   addresses: { id: string; latitude: number; longitude: number; landmark: string }[];
 }
 
-interface DigitalReceipt {
-  order_no: string;
-  currency: string;
-  mode: string;
-  pay_state: string;
-  masked_tender: string;
-  gross: string;
-  discount: string;
-  tax: string;
-  total: string;
-  placed_at: string;
-  lines: { title_en: string; title_km: string; qty: string; net: string }[];
-}
-
 export default function CustomerAccountPage() {
   const { lang, setLang, tr } = useAuth();
-  const [buyerRef, setBuyerRef] = useState<string>("buyer:loyal1");
-  const [phone, setPhone] = useState("+85512345678");
+  const [phone, setPhone] = useState("");
   const [otpChallenge, setOtpChallenge] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [devCode, setDevCode] = useState("");
@@ -61,7 +48,7 @@ export default function CustomerAccountPage() {
   const [tab, setTab] = useState<"orders" | "loyalty" | "addresses">("orders");
   const [data, setData] = useState<CustomerOverview | null>(null);
   const [msg, setMsg] = useState("");
-  const [receipt, setReceipt] = useState<DigitalReceipt | null>(null);
+  const [receipt, setReceipt] = useState<ReceiptData | null>(null);
 
   // Claim walk-in receipt
   const [claimCode, setClaimCode] = useState("");
@@ -71,35 +58,22 @@ export default function CustomerAccountPage() {
   const [lng, setLng] = useState("104.925");
   const [landmark, setLandmark] = useState("");
 
-  const loadOverview = useCallback(async (ref: string) => {
-    if (!ref.trim()) return;
+  const loadOverview = useCallback(async () => {
     try {
-      const res = await apiFetch<CustomerOverview>(`/customer/overview?buyer_ref=${encodeURIComponent(ref.trim())}`);
-      setData(res);
+      setData(await buyerFetch<CustomerOverview>("/customer/overview"));
     } catch (e) {
       setMsg(e instanceof Error ? e.message : tr("Failed to load account"));
     }
   }, [tr]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("kso_web_buyer_ref");
-      if (saved) {
-        setBuyerRef(saved);
-        loadOverview(saved);
-        return;
-      }
-    } catch {}
-    loadOverview("buyer:loyal1");
+    void loadOverview();
   }, [loadOverview]);
 
   const sendOtp = async () => {
     setMsg("");
     try {
-      const res = await apiFetch<{ challenge_id: string; dev_code?: string }>("/auth/otp", {
-        method: "POST",
-        body: JSON.stringify({ phone: phone.trim(), purpose: "SIGN_IN" }),
-      });
+      const res = await buyerFetch<{ challenge_id: string; dev_code?: string }>("/auth/otp", json("POST", { phone: phone.trim(), purpose: "LOGIN" }));
       setOtpChallenge(res.challenge_id);
       if (res.dev_code) setDevCode(res.dev_code);
       setMsg(tr("Verification code sent"));
@@ -111,36 +85,39 @@ export default function CustomerAccountPage() {
   const verifyOtp = async () => {
     setMsg("");
     try {
-      const res = await apiFetch<{ subject_id?: string; identity_id?: string }>("/auth/verify", {
-        method: "POST",
-        body: JSON.stringify({ challenge_id: otpChallenge, code: otpCode.trim() }),
-      });
-      const nextRef = `buyer:${res.subject_id || res.identity_id || phone.replace(/\D/g, "")}`;
-      setBuyerRef(nextRef);
-      try {
-        localStorage.setItem("kso_web_buyer_ref", nextRef);
-      } catch {}
+      const res = await buyerFetch<{ access_token: string; refresh_token: string }>("/auth/verify", json("POST", { challenge_id: otpChallenge, code: otpCode.trim() }));
+      setBuyer(res.access_token, res.refresh_token);
       setOtpChallenge("");
       setOtpCode("");
       setDevCode("");
       setMsg(tr("Phone verified and signed in"));
-      await loadOverview(nextRef);
+      await loadOverview();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : tr("Verification failed"));
     }
+  };
+
+  const signOut = async () => {
+    setMsg("");
+    try {
+      const me = await buyerFetch<{ session_id: string | null }>("/auth/buyer/me");
+      if (me.session_id) await buyerFetch(`/sessions/${me.session_id}/revoke`, json("POST"));
+    } catch {
+      // the local session is cleared either way
+    }
+    clearBuyer();
+    setData(null);
+    await loadOverview();
   };
 
   const redeemClaim = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg("");
     try {
-      const res = await apiFetch<{ points_awarded: number }>("/receipt-claims/redeem", {
-        method: "POST",
-        body: JSON.stringify({ claim_code: claimCode.trim(), buyer_ref: buyerRef }),
-      });
+      const res = await buyerFetch<{ points_awarded: number }>("/receipt-claims/redeem", json("POST", { claim_code: claimCode.trim() }));
       setClaimCode("");
       setMsg(`${tr("Points awarded")}: +${res.points_awarded}`);
-      await loadOverview(buyerRef);
+      await loadOverview();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : tr("Could not redeem receipt"));
     }
@@ -150,13 +127,10 @@ export default function CustomerAccountPage() {
     e.preventDefault();
     setMsg("");
     try {
-      await apiFetch("/customer/addresses", {
-        method: "POST",
-        body: JSON.stringify({ buyer_ref: buyerRef, latitude: Number(lat), longitude: Number(lng), landmark: landmark.trim() }),
-      });
+      await buyerFetch("/customer/addresses", json("POST", { latitude: Number(lat), longitude: Number(lng), landmark: landmark.trim() }));
       setLandmark("");
       setMsg(tr("Delivery address saved"));
-      await loadOverview(buyerRef);
+      await loadOverview();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : tr("Could not save address"));
     }
@@ -164,8 +138,8 @@ export default function CustomerAccountPage() {
 
   const deleteAddress = async (id: string) => {
     try {
-      await apiFetch(`/customer/addresses/${id}?buyer_ref=${encodeURIComponent(buyerRef)}`, { method: "DELETE" });
-      await loadOverview(buyerRef);
+      await buyerFetch(`/customer/addresses/${id}`, { method: "DELETE" });
+      await loadOverview();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : tr("Could not delete address"));
     }
@@ -173,8 +147,7 @@ export default function CustomerAccountPage() {
 
   const openReceipt = async (orderId: string) => {
     try {
-      const res = await apiFetch<DigitalReceipt>(`/orders/${orderId}/receipt?buyer_ref=${encodeURIComponent(buyerRef)}`);
-      setReceipt(res);
+      setReceipt(await buyerFetch<ReceiptData>(`/orders/${orderId}/receipt`));
     } catch (e) {
       setMsg(e instanceof Error ? e.message : tr("Could not load receipt"));
     }
@@ -200,9 +173,14 @@ export default function CustomerAccountPage() {
               </span>
               <div>
                 <h1 className="text-lg font-bold khmer-safe">{tr("My Account")}</h1>
-                <p className="text-xs text-muted-foreground font-mono">{buyerRef}</p>
+                <p className="text-xs text-muted-foreground khmer-safe">{data?.verified ? tr("Verified customer") : tr("Guest")}</p>
               </div>
             </div>
+            {data?.verified ? (
+              <button type="button" onClick={signOut} className="h-9 rounded-lg border border-border bg-background px-3 text-xs font-semibold hover:bg-muted whitespace-nowrap">
+                {tr("Sign Out")}
+              </button>
+            ) : (
             <div className="flex flex-wrap items-center gap-2">
               <input
                 value={phone}
@@ -214,6 +192,7 @@ export default function CustomerAccountPage() {
                 {tr("Verify Phone")}
               </button>
             </div>
+            )}
           </div>
 
           {otpChallenge && (
@@ -319,10 +298,11 @@ export default function CustomerAccountPage() {
                   placeholder={tr("Claim code (CLM-...)")}
                   className="h-9 flex-1 rounded-lg border border-border bg-background px-3 text-xs font-mono uppercase"
                 />
-                <button type="submit" className="h-9 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground">
+                <button type="submit" disabled={!data?.verified} className="h-9 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground disabled:opacity-50">
                   {tr("Redeem")}
                 </button>
               </div>
+              {data && !data.verified && <p className="text-xs text-muted-foreground khmer-safe">{tr("Verify your phone to redeem a receipt")}</p>}
             </form>
           </div>
         )}
@@ -360,27 +340,9 @@ export default function CustomerAccountPage() {
         )}
 
         {receipt && (
-          <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
-            <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 space-y-3 shadow-xl">
-              <div className="flex items-center justify-between">
-                <h3 className="font-mono text-sm font-bold">{tr("Receipt")} #{receipt.order_no}</h3>
-                <button type="button" onClick={() => setReceipt(null)} className="text-xs text-muted-foreground hover:text-foreground">{tr("Close (Esc)")}</button>
-              </div>
-              <div className="divide-y divide-border text-xs">
-                {receipt.lines.map((l, i) => (
-                  <div key={i} className="flex justify-between py-1.5">
-                    <span className="khmer-safe">{l.qty} × {lang === "km" && l.title_km ? l.title_km : l.title_en}</span>
-                    <span className="font-mono tabular-nums">{l.net} {receipt.currency}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="border-t border-border pt-2 flex justify-between text-sm font-bold font-mono tabular-nums">
-                <span>{tr("Total")}</span>
-                <span>{receipt.total} {receipt.currency}</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground">{receipt.masked_tender} · {receipt.pay_state}</p>
-            </div>
-          </div>
+          <Modal open onClose={() => setReceipt(null)} title="Receipt" maxWidth="max-w-sm">
+            <ReceiptSlip r={receipt} />
+          </Modal>
         )}
       </main>
     </div>

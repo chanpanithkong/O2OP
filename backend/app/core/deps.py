@@ -5,7 +5,7 @@ import hashlib
 import uuid
 from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import or_, select
+from sqlalchemy import and_, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -60,13 +60,15 @@ async def effective_access(db: AsyncSession, user: User) -> tuple[List[Duty], Pe
     if codes:
         rows = await db.execute(select(Role.code, RolePermission).join(RolePermission, RolePermission.role_id == Role.id).where(Role.code.in_(codes)))
         for code, p in rows.all():
-            if p.module in BUSINESS_MODULES:
+            if p.module in BUSINESS_MODULES or p.module == "reports":  # reports: scope only, see below
                 by_role[code][p.module] = _flags(p)
     duties = [Duty(g.shop_id, g.outlet_id, g.role, by_role[g.role]) for g in grants]
 
     merged: Perms = {p.module: _flags(p) for p in user.role.permissions if p.module in GLOBAL_MODULES}
     for perms in by_role.values():
         for mod, flags in perms.items():
+            if mod not in BUSINESS_MODULES:  # a duty limits which shops a report covers; the user's own role still opens the screen
+                continue
             have = merged.setdefault(mod, {f"can_{a}": False for a in ACTIONS})
             for k, v in flags.items():
                 have[k] = have[k] or v
@@ -100,6 +102,21 @@ class CurrentUser:
             return
         in_scope = any(d.covers(shop_id, outlet_id) for d in self.duties)
         raise denied(self, module, action, shop_id, conceal=None if in_scope else what)
+
+    def shop_filter(self, column, module: str, action: str = "view"):
+        """SQL condition for shop-wide records: the shops where one of the caller's duties carries the permission."""
+        return column.in_({d.shop_id for d in self.duties if _has(d.perms, module, action)})
+
+    def record_filter(self, shop_col, outlet_col, module: str, action: str = "view"):
+        """SQL condition for records of a shop that may name an outlet. An outlet duty sees only its own outlet's; pass None when there is no outlet."""
+        conds = []
+        for d in self.duties:
+            if _has(d.perms, module, action):
+                if d.outlet_id is None:
+                    conds.append(shop_col == d.shop_id)
+                elif outlet_col is not None:
+                    conds.append(and_(shop_col == d.shop_id, outlet_col == d.outlet_id))
+        return or_(*conds) if conds else false()
 
     def outlet_filter(self, outlet_model, module: str, action: str = "view"):
         """SQL condition that limits a query to outlets the caller may use for this module."""
@@ -199,6 +216,13 @@ async def get_buyer(
     return await _buyer_from(payload, x_guest_token, db)
 
 
+async def get_verified_buyer(buyer: Buyer = Depends(get_buyer)) -> Buyer:
+    """A buyer who proved a phone or Telegram account; an anonymous guest is not enough."""
+    if buyer.identity is None:
+        raise unauthorized("VERIFICATION_REQUIRED", "Verify your phone or open the shop in Telegram first")
+    return buyer
+
+
 async def get_principal(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     x_guest_token: Optional[str] = Header(default=None),
@@ -240,4 +264,4 @@ def get_client_ip(request: Request) -> str:
     return request.client.host if request.client else "127.0.0.1"
 
 
-__all__ = ["AppException", "Buyer", "CurrentUser", "forbidden", "get_buyer", "get_current_user", "get_principal", "require_permission"]
+__all__ = ["AppException", "Buyer", "CurrentUser", "forbidden", "get_buyer", "get_current_user", "get_principal", "get_verified_buyer", "require_permission"]
