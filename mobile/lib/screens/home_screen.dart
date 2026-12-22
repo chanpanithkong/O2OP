@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/api_client.dart';
 import '../core/i18n.dart';
 import '../models/storefront.dart';
@@ -49,11 +49,16 @@ class _HomeScreenState extends State<HomeScreen> {
           ? ''
           : '?${params.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
 
-      final data = await widget.api.get('/public/storefront$query') as Map<String, dynamic>;
+      final data = await widget.api.get('/public/storefront$query')
+          as Map<String, dynamic>;
       final filters = (data['filters'] as Map<String, dynamic>?) ?? {};
       setState(() {
-        _khans = (filters['khans'] as List? ?? const []).map((e) => e.toString()).toList();
-        _categories = (filters['categories'] as List? ?? const []).map((e) => e.toString()).toList();
+        _khans = (filters['khans'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toList();
+        _categories = (filters['categories'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toList();
         _shops = (data['shops'] as List? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(ShopSummary.fromJson)
@@ -124,7 +129,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         _load();
                       },
                     ),
-                  IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _load),
+                  IconButton(
+                      icon: const Icon(Icons.arrow_forward), onPressed: _load),
                 ],
               ),
             ),
@@ -162,7 +168,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     (c) => Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: FilterChip(
-                        avatar: const Icon(Icons.local_offer_outlined, size: 15),
+                        avatar:
+                            const Icon(Icons.local_offer_outlined, size: 15),
                         label: Text(c),
                         selected: _selectedCategory == c,
                         onSelected: (sel) {
@@ -193,14 +200,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Icon(Icons.error_outline, color: cs.onErrorContainer),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(_error!, style: TextStyle(color: cs.onErrorContainer))),
+                    Expanded(
+                        child: Text(_error!,
+                            style: TextStyle(color: cs.onErrorContainer))),
                     TextButton(onPressed: _load, child: Text(t('retry'))),
                   ],
                 ),
               ),
             ),
           if (!_loading && _bundles.isNotEmpty) ...[
-            Text(t('bundles'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(t('bundles'),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             SizedBox(
               height: 126,
@@ -215,7 +228,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Card(
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: () => _openShop(b.shopSlug, widget.lang == AppLang.km ? b.titleKm : b.titleEn),
+                        onTap: () => _openShop(b.shopSlug,
+                            widget.lang == AppLang.km ? b.titleKm : b.titleEn),
                         child: Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
@@ -235,29 +249,43 @@ class _HomeScreenState extends State<HomeScreen> {
                               Row(
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(
                                       color: cs.primary,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
-                                    child: Text(b.code, style: TextStyle(color: cs.onPrimary, fontSize: 11, fontWeight: FontWeight.bold)),
+                                    child: Text(b.code,
+                                        style: TextStyle(
+                                            color: cs.onPrimary,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold)),
                                   ),
                                   const Spacer(),
                                   if (b.savings != '0')
                                     Text('-${b.savings} ${b.currency}',
-                                        style: TextStyle(color: cs.secondary, fontSize: 12, fontWeight: FontWeight.bold)),
+                                        style: TextStyle(
+                                            color: cs.secondary,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold)),
                                 ],
                               ),
                               Text(
-                                widget.lang == AppLang.km ? b.titleKm : b.titleEn,
+                                widget.lang == AppLang.km
+                                    ? b.titleKm
+                                    : b.titleEn,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700, fontSize: 15),
                               ),
                               Row(
                                 children: [
                                   Text('${b.bundlePrice} ${b.currency}',
-                                      style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold, fontSize: 15)),
+                                      style: TextStyle(
+                                          color: cs.primary,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15)),
                                   const SizedBox(width: 8),
                                   Text(
                                     b.regularPrice,
@@ -281,7 +309,11 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 16),
           ],
           if (!_loading && _offers.isNotEmpty) ...[
-            Text(t('offers'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(t('offers'),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             SizedBox(
               height: 76,
@@ -293,18 +325,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   final o = _offers[i];
                   return Card(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
                       child: Row(
                         children: [
-                          Icon(Icons.confirmation_num_outlined, color: cs.secondary),
+                          Icon(Icons.confirmation_num_outlined,
+                              color: cs.secondary),
                           const SizedBox(width: 10),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(o.code, style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Text(o.code,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
                               Text(
-                                widget.lang == AppLang.km ? o.titleKm : o.titleEn,
+                                widget.lang == AppLang.km
+                                    ? o.titleKm
+                                    : o.titleEn,
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
@@ -319,7 +357,11 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 16),
           ],
           if (!_loading && _trending.isNotEmpty) ...[
-            Text(t('trending'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(t('trending'),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             SizedBox(
               height: 112,
@@ -342,10 +384,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                widget.lang == AppLang.km ? item.titleKm : item.titleEn,
+                                widget.lang == AppLang.km
+                                    ? item.titleKm
+                                    : item.titleEn,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w600),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600),
                               ),
                               Row(
                                 children: [
@@ -354,11 +399,16 @@ class _HomeScreenState extends State<HomeScreen> {
                                       item.shopNameEn,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context).textTheme.labelSmall,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall,
                                     ),
                                   ),
                                   Text('${item.price} ${item.currency}',
-                                      style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold, fontSize: 12)),
+                                      style: TextStyle(
+                                          color: cs.primary,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12)),
                                 ],
                               ),
                             ],
@@ -373,14 +423,19 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 16),
           ],
           if (!_loading) ...[
-            Text(t('shops'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(t('shops'),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             ..._shops.map(
               (s) => Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: () => _openShop(s.slug, widget.lang == AppLang.km ? s.nameKm : s.nameEn),
+                  onTap: () => _openShop(
+                      s.slug, widget.lang == AppLang.km ? s.nameKm : s.nameEn),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(
@@ -388,7 +443,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         CircleAvatar(
                           radius: 24,
                           backgroundColor: cs.primaryContainer,
-                          child: Icon(Icons.storefront, color: cs.onPrimaryContainer),
+                          child: Icon(Icons.storefront,
+                              color: cs.onPrimaryContainer),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -397,7 +453,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             children: [
                               Text(
                                 widget.lang == AppLang.km ? s.nameKm : s.nameEn,
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700, fontSize: 15),
                               ),
                               const SizedBox(height: 4),
                               Wrap(
@@ -408,28 +465,40 @@ class _HomeScreenState extends State<HomeScreen> {
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(Icons.location_on_outlined, size: 14, color: cs.onSurfaceVariant),
+                                      Icon(Icons.location_on_outlined,
+                                          size: 14, color: cs.onSurfaceVariant),
                                       const SizedBox(width: 2),
-                                      Text(s.primaryKhan, style: Theme.of(context).textTheme.bodySmall),
+                                      Text(s.primaryKhan,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall),
                                     ],
                                   ),
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(Icons.star, size: 14, color: Colors.amber),
+                                      const Icon(Icons.star,
+                                          size: 14, color: Colors.amber),
                                       const SizedBox(width: 2),
-                                      Text('${s.avgRating.toStringAsFixed(1)} (${s.reviewCount})',
-                                          style: Theme.of(context).textTheme.bodySmall),
+                                      Text(
+                                          '${s.avgRating.toStringAsFixed(1)} (${s.reviewCount})',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall),
                                     ],
                                   ),
-                                  Text(s.primaryCurrency, style: Theme.of(context).textTheme.labelSmall),
+                                  Text(s.primaryCurrency,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall),
                                 ],
                               ),
                             ],
                           ),
                         ),
                         FilledButton.tonal(
-                          onPressed: () => _openShop(s.slug, widget.lang == AppLang.km ? s.nameKm : s.nameEn),
+                          onPressed: () => _openShop(s.slug,
+                              widget.lang == AppLang.km ? s.nameKm : s.nameEn),
                           child: Text(t('open_menu')),
                         ),
                       ],

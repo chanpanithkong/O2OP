@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/api_client.dart';
 import '../core/i18n.dart';
 import '../models/storefront.dart';
@@ -41,10 +41,12 @@ class _RiderScreenState extends State<RiderScreen> {
       _error = null;
     });
     try {
-      final res = await widget.api.post('/auth/login', body: {
-        'username': _userCtrl.text.trim(),
-        'password': _passCtrl.text,
-      }, staffAuth: true) as Map<String, dynamic>;
+      final res = await widget.api.post('/auth/login',
+          body: {
+            'username': _userCtrl.text.trim(),
+            'password': _passCtrl.text,
+          },
+          staffAuth: true) as Map<String, dynamic>;
       await widget.api.saveStaffToken(res['access_token'].toString());
       setState(() => _signedIn = true);
       await _loadDispatches();
@@ -61,8 +63,12 @@ class _RiderScreenState extends State<RiderScreen> {
       _error = null;
     });
     try {
-      final raw = await widget.api.get('/delivery/dispatches', staffAuth: true) as List;
-      setState(() => _dispatches = raw.whereType<Map<String, dynamic>>().map(DispatchRow.fromJson).toList());
+      final raw =
+          await widget.api.get('/delivery/dispatches', staffAuth: true) as List;
+      setState(() => _dispatches = raw
+          .whereType<Map<String, dynamic>>()
+          .map(DispatchRow.fromJson)
+          .toList());
     } catch (e) {
       setState(() => _error = e.toString());
     } finally {
@@ -72,7 +78,8 @@ class _RiderScreenState extends State<RiderScreen> {
 
   Future<void> _openHandoffDialog(DispatchRow d) async {
     String t(String k) => AppI18n.t(widget.lang, k);
-    final proofCtrl = TextEditingController(text: 'POD-${DateTime.now().millisecondsSinceEpoch % 100000}');
+    final proofCtrl = TextEditingController(
+        text: 'POD-${DateTime.now().millisecondsSinceEpoch % 100000}');
     final codCtrl = TextEditingController(text: d.codDue.replaceAll(',', ''));
 
     final confirmed = await showDialog<bool>(
@@ -82,18 +89,26 @@ class _RiderScreenState extends State<RiderScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: proofCtrl, decoration: InputDecoration(labelText: t('proof_ref'))),
+            TextField(
+                controller: proofCtrl,
+                decoration: InputDecoration(labelText: t('proof_ref'))),
             const SizedBox(height: 10),
             TextField(
               controller: codCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: '${t('cod_collected')} (${d.currency})'),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                  labelText: '${t('cod_collected')} (${d.currency})'),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(t('cancel'))),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(t('submit'))),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(t('cancel'))),
+          FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(t('submit'))),
         ],
       ),
     );
@@ -111,7 +126,8 @@ class _RiderScreenState extends State<RiderScreen> {
         await _loadDispatches();
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.toString())));
         }
       }
     }
@@ -132,7 +148,9 @@ class _RiderScreenState extends State<RiderScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: reasonCtrl, decoration: InputDecoration(labelText: t('fail_reason'))),
+              TextField(
+                  controller: reasonCtrl,
+                  decoration: InputDecoration(labelText: t('fail_reason'))),
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -143,8 +161,12 @@ class _RiderScreenState extends State<RiderScreen> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(t('cancel'))),
-            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(t('submit'))),
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(t('cancel'))),
+            FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(t('submit'))),
           ],
         ),
       ),
@@ -155,12 +177,16 @@ class _RiderScreenState extends State<RiderScreen> {
         await widget.api.post(
           '/delivery/dispatches/${d.id}/fail',
           staffAuth: true,
-          body: {'reason': reasonCtrl.text.trim(), 'return_to_outlet': returnToOutlet},
+          body: {
+            'reason': reasonCtrl.text.trim(),
+            'return_to_outlet': returnToOutlet
+          },
         );
         await _loadDispatches();
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.toString())));
         }
       }
     }
@@ -189,13 +215,24 @@ class _RiderScreenState extends State<RiderScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(t('rider_login'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                  Text(t('rider_login'),
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
-                  TextField(controller: _userCtrl, decoration: const InputDecoration(labelText: 'Username')),
+                  TextField(
+                      controller: _userCtrl,
+                      decoration: const InputDecoration(labelText: 'Username')),
                   const SizedBox(height: 10),
-                  TextField(controller: _passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+                  TextField(
+                      controller: _passCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'Password')),
                   const SizedBox(height: 12),
-                  FilledButton(onPressed: _loading ? null : _login, child: Text(_loading ? '...' : t('rider_login'))),
+                  FilledButton(
+                      onPressed: _loading ? null : _login,
+                      child: Text(_loading ? '...' : t('rider_login'))),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(_error!, style: TextStyle(color: cs.error)),
@@ -216,7 +253,11 @@ class _RiderScreenState extends State<RiderScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(t('dispatches'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              Text(t('dispatches'),
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold)),
               TextButton.icon(
                 icon: const Icon(Icons.logout, size: 18),
                 label: Text(t('logout')),
@@ -230,13 +271,19 @@ class _RiderScreenState extends State<RiderScreen> {
               ),
             ],
           ),
-          if (_loading) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+          if (_loading)
+            const Center(
+                child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: CircularProgressIndicator())),
           if (_error != null) Text(_error!, style: TextStyle(color: cs.error)),
           if (!_loading && _dispatches.isEmpty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(20),
-                child: Text(t('no_dispatches'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+                child: Text(t('no_dispatches'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall),
               ),
             ),
           ..._dispatches.map(
@@ -261,26 +308,31 @@ class _RiderScreenState extends State<RiderScreen> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text('COD Due: ${d.codDue} ${d.currency} · Collected: ${d.codCollected} ${d.currency}',
+                    Text(
+                        'COD Due: ${d.codDue} ${d.currency} · Collected: ${d.codCollected} ${d.currency}',
                         style: Theme.of(context).textTheme.bodySmall),
                     if (d.proofRef != null && d.proofRef!.isNotEmpty)
-                      Text('Proof: ${d.proofRef}', style: Theme.of(context).textTheme.bodySmall),
+                      Text('Proof: ${d.proofRef}',
+                          style: Theme.of(context).textTheme.bodySmall),
                     if (d.failedReason != null && d.failedReason!.isNotEmpty)
-                      Text('Failed: ${d.failedReason}', style: TextStyle(color: cs.error, fontSize: 12)),
+                      Text('Failed: ${d.failedReason}',
+                          style: TextStyle(color: cs.error, fontSize: 12)),
                     if (!d.isCompleted) ...[
                       const SizedBox(height: 10),
                       Row(
                         children: [
                           Expanded(
                             child: FilledButton.icon(
-                              icon: const Icon(Icons.check_circle_outline, size: 18),
+                              icon: const Icon(Icons.check_circle_outline,
+                                  size: 18),
                               label: Text(t('confirm_handoff')),
                               onPressed: () => _openHandoffDialog(d),
                             ),
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton.icon(
-                            icon: const Icon(Icons.report_problem_outlined, size: 18),
+                            icon: const Icon(Icons.report_problem_outlined,
+                                size: 18),
                             label: Text(t('report_failed')),
                             onPressed: () => _openFailDialog(d),
                           ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/api_client.dart';
 import '../core/i18n.dart';
 import '../models/storefront.dart';
@@ -46,7 +46,8 @@ class _AccountScreenState extends State<AccountScreen> {
       List<LoyaltyWallet> parsedWallets = [];
       if (subjectId != null && subjectId.isNotEmpty) {
         try {
-          final ov = await widget.api.get('/customer/overview?buyer_ref=${Uri.encodeQueryComponent('buyer:$subjectId')}')
+          final ov = await widget.api.get(
+                  '/customer/overview?buyer_ref=${Uri.encodeQueryComponent('buyer:$subjectId')}')
               as Map<String, dynamic>;
           parsedWallets = (ov['wallets'] as List? ?? const [])
               .whereType<Map<String, dynamic>>()
@@ -141,7 +142,8 @@ class _AccountScreenState extends State<AccountScreen> {
                   backgroundColor: cs.primaryContainer,
                   child: Icon(Icons.verified_user, color: cs.primary),
                 ),
-                title: const Text('Verified Buyer', style: TextStyle(fontWeight: FontWeight.bold)),
+                title: const Text('Verified Buyer',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text('${_orders.length} ${t('my_orders')}'),
                 trailing: OutlinedButton(
                   onPressed: () async {
@@ -164,12 +166,16 @@ class _AccountScreenState extends State<AccountScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(t('phone_login'),
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _phoneCtrl,
                       keyboardType: TextInputType.phone,
-                      decoration: InputDecoration(labelText: t('contact_phone')),
+                      decoration:
+                          InputDecoration(labelText: t('contact_phone')),
                     ),
                     const SizedBox(height: 10),
                     FilledButton(
@@ -179,12 +185,16 @@ class _AccountScreenState extends State<AccountScreen> {
                     if (_challengeId != null) ...[
                       const SizedBox(height: 14),
                       if (_devCode != null)
-                        Text('Dev OTP: $_devCode', style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold)),
+                        Text('Dev OTP: $_devCode',
+                            style: TextStyle(
+                                color: cs.primary,
+                                fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
                       TextField(
                         controller: _otpCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: '6-digit OTP'),
+                        decoration:
+                            const InputDecoration(labelText: '6-digit OTP'),
                       ),
                       const SizedBox(height: 10),
                       FilledButton.tonal(
@@ -202,28 +212,42 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           if (_wallets.isNotEmpty) ...[
             const SizedBox(height: 16),
-            Text(t('loyalty_wallets'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(t('loyalty_wallets'),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             ..._wallets.map(
               (w) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   leading: Icon(Icons.stars_rounded, color: cs.secondary),
-                  title: Text(widget.lang == AppLang.km ? w.shopNameKm : w.shopNameEn),
+                  title: Text(
+                      widget.lang == AppLang.km ? w.shopNameKm : w.shopNameEn),
                   trailing: Text('${w.available} ${t('points')}',
-                      style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold, fontSize: 15)),
+                      style: TextStyle(
+                          color: cs.primary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15)),
                 ),
               ),
             ),
           ],
           const SizedBox(height: 16),
-          Text(t('my_orders'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Text(t('my_orders'),
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           if (_orders.isEmpty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(20),
-                child: Text(t('no_orders'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+                child: Text(t('no_orders'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall),
               ),
             )
           else
@@ -235,11 +259,13 @@ class _AccountScreenState extends State<AccountScreen> {
                     backgroundColor: cs.primaryContainer,
                     child: Icon(Icons.receipt_long, color: cs.primary),
                   ),
-                  title: Text('${o.orderNo} · ${widget.lang == AppLang.km ? o.shopKm : o.shopEn}',
+                  title: Text(
+                      '${o.orderNo} · ${widget.lang == AppLang.km ? o.shopKm : o.shopEn}',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text('${o.fulfillment} · ${o.payState}'),
                   trailing: Text('${o.total} ${o.currency}',
-                      style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold)),
+                      style: TextStyle(
+                          color: cs.primary, fontWeight: FontWeight.bold)),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => KhqrOrderScreen(

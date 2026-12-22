@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/api_client.dart';
 import '../core/i18n.dart';
 import '../models/storefront.dart';
@@ -57,7 +57,9 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
       _error = null;
     });
     try {
-      final sf = await widget.api.get('/shops/${Uri.encodeComponent(widget.shopSlug)}/storefront') as Map<String, dynamic>;
+      final sf = await widget.api
+              .get('/shops/${Uri.encodeComponent(widget.shopSlug)}/storefront')
+          as Map<String, dynamic>;
       final outlets = (sf['outlets'] as List? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(OutletSummary.fromJson)
@@ -67,7 +69,9 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
       }
       final picked = widget.initialOutletCode != null
           ? outlets.firstWhere(
-              (o) => o.code.toUpperCase() == widget.initialOutletCode!.toUpperCase(),
+              (o) =>
+                  o.code.toUpperCase() ==
+                  widget.initialOutletCode!.toUpperCase(),
               orElse: () => outlets.first,
             )
           : outlets.first;
@@ -90,11 +94,17 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
   Future<void> _loadCatalog(OutletSummary outlet) async {
     final params = <String, String>{'outlet': outlet.code};
     if (_selectedCategory != null) params['category'] = _selectedCategory!;
-    final qs = params.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&');
-    final data = await widget.api.get('/shops/${Uri.encodeComponent(widget.shopSlug)}/catalog?$qs') as Map<String, dynamic>;
+    final qs = params.entries
+        .map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}')
+        .join('&');
+    final data = await widget.api
+            .get('/shops/${Uri.encodeComponent(widget.shopSlug)}/catalog?$qs')
+        as Map<String, dynamic>;
     if (!mounted) return;
     setState(() {
-      _categories = (data['categories'] as List? ?? const []).map((e) => e.toString()).toList();
+      _categories = (data['categories'] as List? ?? const [])
+          .map((e) => e.toString())
+          .toList();
       _currency = (data['currency'] ?? outlet.currency).toString();
       _products = (data['items'] as List? ?? const [])
           .whereType<Map<String, dynamic>>()
@@ -132,7 +142,8 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
       if (mounted) setState(() => _cart = CartState.fromJson(res));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       if (mounted) setState(() => _cartBusy = false);
@@ -153,7 +164,8 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
         product: product,
         currency: _currency,
         lang: widget.lang,
-        onAdd: (skuId, qty, options) => _putCartLine(lineId: 'new', skuId: skuId, qty: qty, options: options),
+        onAdd: (skuId, qty, options) => _putCartLine(
+            lineId: 'new', skuId: skuId, qty: qty, options: options),
       ),
     );
   }
@@ -174,7 +186,11 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
         tableId: widget.tableId,
         tableLabel: widget.tableLabel,
         onUpdateLine: (line, newQty) async {
-          await _putCartLine(lineId: line.id, skuId: line.skuId, qty: newQty, options: line.options);
+          await _putCartLine(
+              lineId: line.id,
+              skuId: line.skuId,
+              qty: newQty,
+              options: line.options);
           return _cart;
         },
       ),
@@ -197,7 +213,8 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
           children: [
             Text(_shopTitle),
             if (widget.tableLabel != null)
-              Text('${t('table')} ${widget.tableLabel}', style: Theme.of(context).textTheme.labelSmall)
+              Text('${t('table')} ${widget.tableLabel}',
+                  style: Theme.of(context).textTheme.labelSmall)
             else if (_selectedOutlet != null)
               Text(
                 '${_selectedOutlet!.code} · ${_selectedOutlet!.open ? t('open_now') : t('closed')}',
@@ -226,7 +243,8 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                       children: [
                         Text(_error!, textAlign: TextAlign.center),
                         const SizedBox(height: 12),
-                        FilledButton(onPressed: _initShop, child: Text(t('retry'))),
+                        FilledButton(
+                            onPressed: _initShop, child: Text(t('retry'))),
                       ],
                     ),
                   ),
@@ -242,7 +260,8 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                           items: _outlets
                               .map((o) => DropdownMenuItem(
                                     value: o,
-                                    child: Text('${o.code} — ${widget.lang == AppLang.km ? o.nameKm : o.nameEn}'),
+                                    child: Text(
+                                        '${o.code} — ${widget.lang == AppLang.km ? o.nameKm : o.nameEn}'),
                                   ))
                               .toList(),
                           onChanged: (o) async {
@@ -260,14 +279,17 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                         height: 52,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
                           children: [
                             FilterChip(
                               label: Text(t('all_categories')),
                               selected: _selectedCategory == null,
                               onSelected: (_) {
                                 setState(() => _selectedCategory = null);
-                                if (_selectedOutlet != null) _loadCatalog(_selectedOutlet!);
+                                if (_selectedOutlet != null) {
+                                  _loadCatalog(_selectedOutlet!);
+                                }
                               },
                             ),
                             const SizedBox(width: 8),
@@ -278,8 +300,11 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                                   label: Text(c),
                                   selected: _selectedCategory == c,
                                   onSelected: (sel) {
-                                    setState(() => _selectedCategory = sel ? c : null);
-                                    if (_selectedOutlet != null) _loadCatalog(_selectedOutlet!);
+                                    setState(() =>
+                                        _selectedCategory = sel ? c : null);
+                                    if (_selectedOutlet != null) {
+                                      _loadCatalog(_selectedOutlet!);
+                                    }
                                   },
                                 ),
                               ),
@@ -294,9 +319,14 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (_, i) {
                           final p = _products[i];
-                          final firstSku = p.skus.isNotEmpty ? p.skus.first : null;
+                          final firstSku =
+                              p.skus.isNotEmpty ? p.skus.first : null;
                           final existingLine = firstSku != null && cart != null
-                              ? cart.lines.where((l) => l.skuId == firstSku.id && l.options.isEmpty).firstOrNull
+                              ? cart.lines
+                                  .where((l) =>
+                                      l.skuId == firstSku.id &&
+                                      l.options.isEmpty)
+                                  .firstOrNull
                               : null;
 
                           return Card(
@@ -309,41 +339,62 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                                     width: 56,
                                     height: 56,
                                     decoration: BoxDecoration(
-                                      color: cs.primaryContainer.withValues(alpha: 0.55),
+                                      color: cs.primaryContainer
+                                          .withValues(alpha: 0.55),
                                       borderRadius: BorderRadius.circular(12),
                                     ),
-                                    child: Icon(Icons.restaurant_menu, color: cs.primary),
+                                    child: Icon(Icons.restaurant_menu,
+                                        color: cs.primary),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          widget.lang == AppLang.km ? p.titleKm : p.titleEn,
-                                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                                          widget.lang == AppLang.km
+                                              ? p.titleKm
+                                              : p.titleEn,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 15),
                                         ),
-                                        if ((widget.lang == AppLang.km ? p.descriptionKm : p.descriptionEn).isNotEmpty) ...[
+                                        if ((widget.lang == AppLang.km
+                                                ? p.descriptionKm
+                                                : p.descriptionEn)
+                                            .isNotEmpty) ...[
                                           const SizedBox(height: 2),
                                           Text(
-                                            widget.lang == AppLang.km ? p.descriptionKm : p.descriptionEn,
+                                            widget.lang == AppLang.km
+                                                ? p.descriptionKm
+                                                : p.descriptionEn,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context).textTheme.bodySmall,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
                                           ),
                                         ],
                                         const SizedBox(height: 6),
                                         Row(
                                           children: [
                                             Text(
-                                              firstSku != null ? '${firstSku.price} $_currency' : '',
-                                              style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold),
+                                              firstSku != null
+                                                  ? '${firstSku.price} $_currency'
+                                                  : '',
+                                              style: TextStyle(
+                                                  color: cs.primary,
+                                                  fontWeight: FontWeight.bold),
                                             ),
-                                            if (p.skus.length > 1 || p.modifiers.isNotEmpty) ...[
+                                            if (p.skus.length > 1 ||
+                                                p.modifiers.isNotEmpty) ...[
                                               const SizedBox(width: 8),
                                               Text(
                                                 '· ${t('select_options')}',
-                                                style: Theme.of(context).textTheme.labelSmall,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelSmall,
                                               ),
                                             ],
                                           ],
@@ -352,12 +403,15 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  if (existingLine != null && p.skus.length == 1 && p.modifiers.isEmpty)
+                                  if (existingLine != null &&
+                                      p.skus.length == 1 &&
+                                      p.modifiers.isEmpty)
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         IconButton(
-                                          icon: const Icon(Icons.remove_circle_outline),
+                                          icon: const Icon(
+                                              Icons.remove_circle_outline),
                                           onPressed: _cartBusy
                                               ? null
                                               : () => _putCartLine(
@@ -366,9 +420,12 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                                                     qty: existingLine.qty - 1,
                                                   ),
                                         ),
-                                        Text('${existingLine.qty}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                        Text('${existingLine.qty}',
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold)),
                                         IconButton(
-                                          icon: const Icon(Icons.add_circle_outline),
+                                          icon: const Icon(
+                                              Icons.add_circle_outline),
                                           onPressed: _cartBusy
                                               ? null
                                               : () => _putCartLine(
@@ -381,7 +438,9 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                                     )
                                   else
                                     FilledButton.tonal(
-                                      onPressed: _cartBusy ? null : () => _onTapProduct(p),
+                                      onPressed: _cartBusy
+                                          ? null
+                                          : () => _onTapProduct(p),
                                       child: Text(t('add')),
                                     ),
                                 ],
@@ -400,7 +459,8 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: FilledButton.icon(
                   icon: const Icon(Icons.shopping_bag_outlined),
-                  label: Text('${t('view_cart')} (${cart.itemCount}) · ${cart.total} ${cart.currency}'),
+                  label: Text(
+                      '${t('view_cart')} (${cart.itemCount}) · ${cart.total} ${cart.currency}'),
                   onPressed: _cartBusy ? null : _openCheckout,
                 ),
               ),
@@ -413,7 +473,8 @@ class _ProductOptionsSheet extends StatefulWidget {
   final CatalogProduct product;
   final String currency;
   final AppLang lang;
-  final Future<void> Function(String skuId, int qty, List<String> options) onAdd;
+  final Future<void> Function(String skuId, int qty, List<String> options)
+      onAdd;
 
   const _ProductOptionsSheet({
     required this.product,
@@ -447,7 +508,9 @@ class _ProductOptionsSheetState extends State<_ProductOptionsSheet> {
   bool get _valid {
     for (final g in widget.product.modifiers) {
       final count = _selected[g.groupCode]?.length ?? 0;
-      if (count < g.minCount || (g.maxCount > 0 && count > g.maxCount)) return false;
+      if (count < g.minCount || (g.maxCount > 0 && count > g.maxCount)) {
+        return false;
+      }
     }
     return true;
   }
@@ -457,26 +520,34 @@ class _ProductOptionsSheetState extends State<_ProductOptionsSheet> {
     String t(String k) => AppI18n.t(widget.lang, k);
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+        padding: EdgeInsets.fromLTRB(
+            20, 0, 20, MediaQuery.of(context).viewInsets.bottom + 20),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                widget.lang == AppLang.km ? widget.product.titleKm : widget.product.titleEn,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                widget.lang == AppLang.km
+                    ? widget.product.titleKm
+                    : widget.product.titleEn,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
               if (widget.product.skus.length > 1) ...[
-                Text(t('variant'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(t('variant'),
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: widget.product.skus
                       .map((s) => ChoiceChip(
-                            label: Text('${s.label} · ${s.price} ${widget.currency}'),
+                            label: Text(
+                                '${s.label} · ${s.price} ${widget.currency}'),
                             selected: _sku.id == s.id,
                             onSelected: (_) => setState(() => _sku = s),
                           ))
@@ -494,7 +565,8 @@ class _ProductOptionsSheetState extends State<_ProductOptionsSheet> {
                       Row(
                         children: [
                           Text(widget.lang == AppLang.km ? g.nameKm : g.nameEn,
-                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600)),
                           const SizedBox(width: 8),
                           Text(
                             g.minCount > 0 ? t('required') : t('optional'),
@@ -508,9 +580,12 @@ class _ProductOptionsSheetState extends State<_ProductOptionsSheet> {
                         runSpacing: 8,
                         children: g.choices.map((c) {
                           final on = picked.contains(c.code);
-                          final extra = c.price != '0' && c.price != '0.00' ? ' (+${c.price})' : '';
+                          final extra = c.price != '0' && c.price != '0.00'
+                              ? ' (+${c.price})'
+                              : '';
                           return FilterChip(
-                            label: Text('${widget.lang == AppLang.km ? c.nameKm : c.nameEn}$extra'),
+                            label: Text(
+                                '${widget.lang == AppLang.km ? c.nameKm : c.nameEn}$extra'),
                             selected: on,
                             onSelected: (sel) {
                               setState(() {
@@ -540,9 +615,12 @@ class _ProductOptionsSheetState extends State<_ProductOptionsSheet> {
                     children: [
                       IconButton(
                         icon: const Icon(Icons.remove_circle_outline),
-                        onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
+                        onPressed:
+                            _qty > 1 ? () => setState(() => _qty--) : null,
                       ),
-                      Text('$_qty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      Text('$_qty',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 16)),
                       IconButton(
                         icon: const Icon(Icons.add_circle_outline),
                         onPressed: () => setState(() => _qty++),
@@ -554,11 +632,13 @@ class _ProductOptionsSheetState extends State<_ProductOptionsSheet> {
                         ? null
                         : () async {
                             setState(() => _saving = true);
-                            final opts = _selected.values.expand((s) => s).toList();
+                            final opts =
+                                _selected.values.expand((s) => s).toList();
                             await widget.onAdd(_sku.id, _qty, opts);
                             if (context.mounted) Navigator.of(context).pop();
                           },
-                    child: Text('${t('add_to_cart')} · ${_sku.price} ${widget.currency}'),
+                    child: Text(
+                        '${t('add_to_cart')} · ${_sku.price} ${widget.currency}'),
                   ),
                 ],
               ),

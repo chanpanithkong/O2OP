@@ -1,30 +1,37 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kampushop_mobile/core/api_client.dart';
 import 'package:kampushop_mobile/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('KampuShopApp renders bottom navigation shell', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({'kso_guest_token': 'test-guest'});
+    final mockClient = MockClient((req) async {
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'filters': {'khans': [], 'categories': []},
+            'shops': [],
+            'bundles': [],
+            'offers': [],
+            'trending': [],
+          },
+        }),
+        200,
+      );
+    });
+    final api = KsoApiClient(client: mockClient, baseUrl: 'http://localhost:8082/api/v1');
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(KampuShopApp(api: api));
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('KampuShop O2O'), findsOneWidget);
+    expect(find.text('Discover'), findsOneWidget);
+    expect(find.text('Scan QR'), findsOneWidget);
+    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('Rider'), findsOneWidget);
   });
 }

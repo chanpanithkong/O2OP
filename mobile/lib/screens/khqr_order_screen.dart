@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../core/api_client.dart';
 import '../core/i18n.dart';
@@ -47,15 +47,19 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
       _error = null;
     });
     try {
-      final orderData = await widget.api.get('/orders/${widget.orderId}') as Map<String, dynamic>;
+      final orderData = await widget.api.get('/orders/${widget.orderId}')
+          as Map<String, dynamic>;
       KhqrIntent? intent;
       final payState = (orderData['pay_state'] ?? '').toString();
       if (widget.initialIntentId != null) {
-        final st = await widget.api.get('/payments/${widget.initialIntentId}/status') as Map<String, dynamic>;
+        final st =
+            await widget.api.get('/payments/${widget.initialIntentId}/status')
+                as Map<String, dynamic>;
         intent = KhqrIntent.fromJson(st);
         if (intent.qr == null && !intent.isPaid && payState != 'PAID') {
           try {
-            final fresh = await widget.api.post('/orders/${widget.orderId}/khqr') as Map<String, dynamic>;
+            final fresh = await widget.api
+                .post('/orders/${widget.orderId}/khqr') as Map<String, dynamic>;
             intent = KhqrIntent.fromJson(fresh);
           } catch (_) {
             // keep status view
@@ -63,7 +67,8 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
         }
       } else if (payState == 'AWAITING' || payState == 'DUE_AT_COUNTER') {
         try {
-          final fresh = await widget.api.post('/orders/${widget.orderId}/khqr') as Map<String, dynamic>;
+          final fresh = await widget.api.post('/orders/${widget.orderId}/khqr')
+              as Map<String, dynamic>;
           intent = KhqrIntent.fromJson(fresh);
         } catch (_) {
           // counter-only order
@@ -87,22 +92,27 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
   void _startTimers() {
     _pollTimer?.cancel();
     _tickTimer?.cancel();
-    if (_intent == null || _intent!.isPaid || _intent!.state == 'EXPIRED') return;
+    if (_intent == null || _intent!.isPaid || _intent!.state == 'EXPIRED') {
+      return;
+    }
 
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       if (_secondsLeft > 0) setState(() => _secondsLeft--);
     });
-    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollStatus());
+    _pollTimer =
+        Timer.periodic(const Duration(seconds: 3), (_) => _pollStatus());
   }
 
   Future<void> _pollStatus() async {
     final intent = _intent;
     if (intent == null || !mounted) return;
     try {
-      final st = await widget.api.get('/payments/${intent.id}/status') as Map<String, dynamic>;
+      final st = await widget.api.get('/payments/${intent.id}/status')
+          as Map<String, dynamic>;
       final next = KhqrIntent.fromJson(st);
-      final orderData = await widget.api.get('/orders/${widget.orderId}') as Map<String, dynamic>;
+      final orderData = await widget.api.get('/orders/${widget.orderId}')
+          as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
         _intent = next;
@@ -123,11 +133,13 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
     if (intent == null) return;
     setState(() => _simulating = true);
     try {
-      await widget.api.post('/sandbox/payments/${intent.id}', body: {'outcome': 'EXACT', 'callback': true});
+      await widget.api.post('/sandbox/payments/${intent.id}',
+          body: {'outcome': 'EXACT', 'callback': true});
       await _pollStatus();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       if (mounted) setState(() => _simulating = false);
@@ -152,14 +164,19 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
     String t(String k) => AppI18n.t(widget.lang, k);
     final cs = Theme.of(context).colorScheme;
     final intent = _intent;
-    final fulfillment = (_order?['fulfillment'] ?? intent?.fulfillment ?? 'SUBMITTED').toString();
-    final payState = (_order?['pay_state'] ?? intent?.payState ?? 'AWAITING').toString();
+    final fulfillment =
+        (_order?['fulfillment'] ?? intent?.fulfillment ?? 'SUBMITTED')
+            .toString();
+    final payState =
+        (_order?['pay_state'] ?? intent?.payState ?? 'AWAITING').toString();
     final total = (_order?['total'] ?? intent?.amount ?? '0').toString();
-    final currency = (_order?['currency'] ?? intent?.currency ?? 'KHR').toString();
+    final currency =
+        (_order?['currency'] ?? intent?.currency ?? 'KHR').toString();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('${t('order_no')} ${widget.orderNo.isEmpty ? widget.orderId.substring(0, 8) : widget.orderNo}'),
+        title: Text(
+            '${t('order_no')} ${widget.orderNo.isEmpty ? widget.orderId.substring(0, 8) : widget.orderNo}'),
         actions: [
           IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
         ],
@@ -189,22 +206,36 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(t('order_status'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                            Text(t('order_status'),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold)),
                             const SizedBox(height: 10),
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
                               children: [
-                                Chip(avatar: const Icon(Icons.receipt_long, size: 16), label: Text(fulfillment)),
                                 Chip(
-                                  avatar: Icon(payState == 'PAID' ? Icons.check_circle : Icons.payments_outlined, size: 16),
+                                    avatar: const Icon(Icons.receipt_long,
+                                        size: 16),
+                                    label: Text(fulfillment)),
+                                Chip(
+                                  avatar: Icon(
+                                      payState == 'PAID'
+                                          ? Icons.check_circle
+                                          : Icons.payments_outlined,
+                                      size: 16),
                                   label: Text(payState),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 10),
                             Text('${t('total')}: $total $currency',
-                                style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold, fontSize: 18)),
+                                style: TextStyle(
+                                    color: cs.primary,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 18)),
                           ],
                         ),
                       ),
@@ -216,14 +247,26 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
                           padding: const EdgeInsets.all(18),
                           child: Column(
                             children: [
-                              Text(t('khqr_title'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                              Text(t('khqr_title'),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.bold)),
                               const SizedBox(height: 6),
                               if (intent.isPaid) ...[
-                                Icon(Icons.verified, size: 64, color: cs.primary),
+                                Icon(Icons.verified,
+                                    size: 64, color: cs.primary),
                                 const SizedBox(height: 8),
-                                Text(t('payment_paid'), style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold, fontSize: 18)),
-                              ] else if (intent.qr != null && _secondsLeft > 0) ...[
-                                Text(t('khqr_scan_hint'), style: Theme.of(context).textTheme.bodySmall),
+                                Text(t('payment_paid'),
+                                    style: TextStyle(
+                                        color: cs.primary,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 18)),
+                              ] else if (intent.qr != null &&
+                                  _secondsLeft > 0) ...[
+                                Text(t('khqr_scan_hint'),
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall),
                                 const SizedBox(height: 14),
                                 Container(
                                   padding: const EdgeInsets.all(14),
@@ -238,30 +281,51 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                Text('${t('expires_in')} ${_formatSeconds(_secondsLeft)}',
-                                    style: TextStyle(color: cs.secondary, fontWeight: FontWeight.bold)),
+                                Text(
+                                    '${t('expires_in')} ${_formatSeconds(_secondsLeft)}',
+                                    style: TextStyle(
+                                        color: cs.secondary,
+                                        fontWeight: FontWeight.bold)),
                               ] else ...[
-                                Icon(Icons.hourglass_empty, size: 52, color: cs.error),
+                                Icon(Icons.hourglass_empty,
+                                    size: 52, color: cs.error),
                                 const SizedBox(height: 8),
                                 Text(
-                                  intent.state == 'VERIFYING' ? t('payment_verifying') : t('payment_expired'),
-                                  style: TextStyle(color: cs.error, fontWeight: FontWeight.bold),
+                                  intent.state == 'VERIFYING'
+                                      ? t('payment_verifying')
+                                      : t('payment_expired'),
+                                  style: TextStyle(
+                                      color: cs.error,
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ],
                               const Divider(height: 24),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(t('payee'), style: Theme.of(context).textTheme.bodySmall),
-                                  Text(intent.payee, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  Text(t('payee'),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall),
+                                  Text(intent.payee,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w600)),
                                 ],
                               ),
                               const SizedBox(height: 4),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(t('reference'), style: Theme.of(context).textTheme.bodySmall),
-                                  Text(intent.reference, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                                  Text(t('reference'),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall),
+                                  Text(intent.reference,
+                                      style: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 12)),
                                 ],
                               ),
                               if (intent.sandbox && !intent.isPaid) ...[
@@ -270,8 +334,12 @@ class _KhqrOrderScreenState extends State<KhqrOrderScreen> {
                                   width: double.infinity,
                                   child: FilledButton.tonalIcon(
                                     icon: const Icon(Icons.bolt),
-                                    label: Text(_simulating ? '...' : t('simulate_sandbox')),
-                                    onPressed: _simulating ? null : _simulateSandboxPay,
+                                    label: Text(_simulating
+                                        ? '...'
+                                        : t('simulate_sandbox')),
+                                    onPressed: _simulating
+                                        ? null
+                                        : _simulateSandboxPay,
                                   ),
                                 ),
                               ],

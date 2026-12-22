@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/api_client.dart';
 import 'core/config.dart';
@@ -14,7 +14,9 @@ void main() {
 }
 
 class KampuShopApp extends StatefulWidget {
-  const KampuShopApp({super.key});
+  final KsoApiClient? api;
+
+  const KampuShopApp({super.key, this.api});
 
   @override
   State<KampuShopApp> createState() => _KampuShopAppState();
@@ -24,7 +26,7 @@ class _KampuShopAppState extends State<KampuShopApp> {
   static const _kLangKey = 'kso_mobile_lang';
   static const _kDarkKey = 'kso_mobile_dark';
 
-  final KsoApiClient _api = KsoApiClient();
+  late final KsoApiClient _api = widget.api ?? KsoApiClient();
   AppLang _lang = AppLang.en;
   bool _darkMode = false;
   int _tab = 0;
@@ -80,11 +82,14 @@ class _KampuShopAppState extends State<KampuShopApp> {
       themeMode: _darkMode ? ThemeMode.dark : ThemeMode.light,
       home: Scaffold(
         appBar: AppBar(
-          title: const Text(AppConfig.appName, style: TextStyle(fontWeight: FontWeight.w700)),
+          title: const Text(AppConfig.appName,
+              style: TextStyle(fontWeight: FontWeight.w700)),
           actions: [
             IconButton(
               tooltip: t('dark_mode'),
-              icon: Icon(_darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+              icon: Icon(_darkMode
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined),
               onPressed: _toggleDark,
             ),
             PopupMenuButton<AppLang>(
@@ -104,10 +109,20 @@ class _KampuShopAppState extends State<KampuShopApp> {
           selectedIndex: _tab,
           onDestinationSelected: (idx) => setState(() => _tab = idx),
           destinations: [
-            NavigationDestination(icon: const Icon(Icons.storefront_outlined), selectedIcon: const Icon(Icons.storefront), label: t('discover')),
-            NavigationDestination(icon: const Icon(Icons.qr_code_scanner), label: t('scan_qr')),
-            NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: t('account')),
-            NavigationDestination(icon: const Icon(Icons.delivery_dining_outlined), selectedIcon: const Icon(Icons.delivery_dining), label: t('rider')),
+            NavigationDestination(
+                icon: const Icon(Icons.storefront_outlined),
+                selectedIcon: const Icon(Icons.storefront),
+                label: t('discover')),
+            NavigationDestination(
+                icon: const Icon(Icons.qr_code_scanner), label: t('scan_qr')),
+            NavigationDestination(
+                icon: const Icon(Icons.person_outline),
+                selectedIcon: const Icon(Icons.person),
+                label: t('account')),
+            NavigationDestination(
+                icon: const Icon(Icons.delivery_dining_outlined),
+                selectedIcon: const Icon(Icons.delivery_dining),
+                label: t('rider')),
           ],
         ),
       ),
